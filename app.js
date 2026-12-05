@@ -9,6 +9,8 @@ import { SITE_CONFIG } from "./data.js";
 
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
 const TRACK_ID_RE = /^\d{4,15}$/;
+const ALLOWED_PREVIEW_HOST = "audio-ssl.itunes.apple.com";
+const ITUNES_LOOKUP_BASE = "https://itunes.apple.com/lookup";
 
 const QUICK_COMMAND_ORDER = [
   "help",
@@ -740,12 +742,143 @@ const audioEngine = {
   freqData: null,
   timeData: null,
   loadedTrackId: null,
+  fallbackTriedTrackId: null,
+  previewUrls: new Map(),
   isPlaying: false,
   lastBands: new Float32Array(SCOPE_COLS),
   lastWave: new Float32Array(SCOPE_COLS),
   lastRms: 0,
   lastDb: -32,
 };
+
+function isValidPreviewUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname.toLowerCase() === ALLOWED_PREVIEW_HOST &&
+      parsed.port === "" &&
+      parsed.username === "" &&
+      parsed.password === "" &&
+      parsed.pathname.toLowerCase().endsWith(".m4a")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function lookupItunesJsonp(ids, timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    const cbName = `__ronetItunesCb_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    let settled = false;
+    const script = document.createElement("script");
+
+    const cleanup = () => {
+      if (script.parentNode) {
+        script.parentNode.removeChild(script);
+      }
+      try {
+        delete window[cbName];
+      } catch {
+        window[cbName] = undefined;
+      }
+    };
+
+    const finish = (results) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timerId);
+      cleanup();
+      resolve(results);
+    };
+
+    const timerId = window.setTimeout(() => finish(null), timeoutMs);
+
+    window[cbName] = (data) => {
+      finish(Array.isArray(data?.results) ? data.results : null);
+    };
+
+    script.src = `${ITUNES_LOOKUP_BASE}?id=${encodeURIComponent(
+      ids.join(",")
+    )}&country=CO&callback=${encodeURIComponent(cbName)}`;
+    script.async = true;
+    script.onerror = () => finish(null);
+    document.head.appendChild(script);
+  });
+}
+
+async function lookupItunesFromBrowser(ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(
+      `${ITUNES_LOOKUP_BASE}?id=${encodeURIComponent(ids.join(","))}&country=CO`,
+      { signal: controller.signal }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data?.results)) {
+        return data.results;
+      }
+    }
+  } catch {
+    // Fall through to JSONP fallback
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+
+  return lookupItunesJsonp(ids, 6000);
+}
+
+function buildPreviewProxyUrl(baseUrl, trackId) {
+  const cachedPreview = audioEngine.previewUrls.get(trackId);
+  if (cachedPreview && isValidPreviewUrl(cachedPreview)) {
+    return `${baseUrl}/preview/${trackId}?u=${encodeURIComponent(cachedPreview)}`;
+  }
+  return `${baseUrl}/preview/${trackId}`;
+}
+
+async function retryTrackWithBrowserLookup(trackId) {
+  const baseUrl = getWorkerBaseUrl();
+  const el = audioEngine.el;
+  if (!baseUrl || !el || !TRACK_ID_RE.test(trackId)) return false;
+
+  const results = await lookupItunesFromBrowser([trackId]);
+  if (!Array.isArray(results)) return false;
+
+  const match = results.find(
+    (item) =>
+      item && item.wrapperType === "track" && String(item.trackId) === trackId
+  );
+  const previewUrl =
+    match && typeof match.previewUrl === "string" ? match.previewUrl : "";
+
+  if (!isValidPreviewUrl(previewUrl)) return false;
+
+  audioEngine.previewUrls.set(trackId, previewUrl);
+
+  // Ensure user hasn't switched tracks while lookup was in flight
+  const activeTrack = getActiveTrack();
+  const activeId =
+    activeTrack && typeof activeTrack.id === "string" ? activeTrack.id.trim() : "";
+  if (activeId !== trackId) return false;
+
+  el.src = buildPreviewProxyUrl(baseUrl, trackId);
+  el.currentTime = 0;
+  audioEngine.loadedTrackId = trackId;
+  state.deckStatusKey = "stateLoading";
+  updateDeckUI();
+
+  try {
+    await el.play();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function getAudioElement() {
   if (audioEngine.el) return audioEngine.el;
@@ -795,6 +928,25 @@ function getAudioElement() {
   });
 
   el.addEventListener("error", () => {
+    const failedTrackId = audioEngine.loadedTrackId;
+    if (
+      failedTrackId &&
+      audioEngine.fallbackTriedTrackId !== failedTrackId
+    ) {
+      audioEngine.fallbackTriedTrackId = failedTrackId;
+      retryTrackWithBrowserLookup(failedTrackId).then((recovered) => {
+        if (!recovered) {
+          audioEngine.isPlaying = false;
+          audioEngine.loadedTrackId = null;
+          state.deckStatusKey = "stateError";
+          updateAudioControlsUI();
+          updateDeckUI();
+          updateDeckProgress();
+        }
+      });
+      return;
+    }
+
     audioEngine.isPlaying = false;
     audioEngine.loadedTrackId = null;
     state.deckStatusKey = "stateError";
@@ -1409,7 +1561,8 @@ function selectAndPlayTrack(idx) {
   const el = getAudioElement();
   if (audioEngine.loadedTrackId !== trackId) {
     el.pause();
-    el.src = `${baseUrl}/preview/${trackId}`;
+    audioEngine.fallbackTriedTrackId = null;
+    el.src = buildPreviewProxyUrl(baseUrl, trackId);
     el.currentTime = 0;
     audioEngine.loadedTrackId = trackId;
   }
@@ -1504,6 +1657,9 @@ async function hydrateTrackMetadata() {
 
   if (validIds.length === 0) return;
 
+  const byId = new Map();
+  let hydratedFromWorker = false;
+
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 6000);
 
@@ -1512,41 +1668,59 @@ async function hydrateTrackMetadata() {
       `${baseUrl}/tracks?ids=${encodeURIComponent(validIds.join(","))}`,
       { signal: controller.signal }
     );
-    if (!res.ok) return;
-
-    const payload = await res.json();
-    const list = Array.isArray(payload) ? payload : payload?.tracks;
-    if (!Array.isArray(list)) return;
-
-    const byId = new Map();
-    list.forEach((item) => {
-      if (item && typeof item.id === "string") {
-        byId.set(item.id, item);
+    if (res.ok) {
+      const payload = await res.json();
+      const list = Array.isArray(payload) ? payload : payload?.tracks;
+      if (Array.isArray(list)) {
+        list.forEach((item) => {
+          if (item && typeof item.id === "string") {
+            byId.set(item.id, item);
+          }
+        });
+        hydratedFromWorker = true;
       }
-    });
-
-    let updated = false;
-    state.tracks.forEach((track) => {
-      const id = typeof track.id === "string" ? track.id.trim() : "";
-      const fresh = byId.get(id);
-      if (!fresh) return;
-      if (typeof fresh.title === "string" && fresh.title.trim()) {
-        track.title = fresh.title.trim();
-        updated = true;
-      }
-      if (typeof fresh.artist === "string" && fresh.artist.trim()) {
-        track.artist = fresh.artist.trim();
-        updated = true;
-      }
-    });
-
-    if (updated) {
-      updateDeckUI();
     }
   } catch {
-    // Keep instant 0ms fallback labels silently
+    // Fall back to direct browser iTunes lookup below
   } finally {
     window.clearTimeout(timeoutId);
+  }
+
+  if (!hydratedFromWorker) {
+    const results = await lookupItunesFromBrowser(validIds);
+    if (Array.isArray(results)) {
+      results.forEach((item) => {
+        if (!item || item.wrapperType !== "track" || !item.trackId) return;
+        const idStr = String(item.trackId);
+        byId.set(idStr, {
+          id: idStr,
+          title: typeof item.trackName === "string" ? item.trackName : "",
+          artist: typeof item.artistName === "string" ? item.artistName : "",
+        });
+        if (isValidPreviewUrl(item.previewUrl)) {
+          audioEngine.previewUrls.set(idStr, item.previewUrl);
+        }
+      });
+    }
+  }
+
+  let updated = false;
+  state.tracks.forEach((track) => {
+    const id = typeof track.id === "string" ? track.id.trim() : "";
+    const fresh = byId.get(id);
+    if (!fresh) return;
+    if (typeof fresh.title === "string" && fresh.title.trim()) {
+      track.title = fresh.title.trim();
+      updated = true;
+    }
+    if (typeof fresh.artist === "string" && fresh.artist.trim()) {
+      track.artist = fresh.artist.trim();
+      updated = true;
+    }
+  });
+
+  if (updated) {
+    updateDeckUI();
   }
 }
 

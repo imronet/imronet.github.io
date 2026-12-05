@@ -21,6 +21,8 @@ const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
 const SPOTIFY_NOW_PLAYING_URL =
   "https://api.spotify.com/v1/me/player/currently-playing";
 const ITUNES_LOOKUP_BASE = "https://itunes.apple.com/lookup";
+const ITUNES_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const NOW_PLAYING_TTL_SECONDS = 15;
 const TRACKS_TTL_SECONDS = 3600;
@@ -70,12 +72,25 @@ function applyCorsHeaders(headers, cors, extraExpose = false) {
   return headers;
 }
 
-function jsonResponse(body, status, cors, cacheControl = "no-store") {
+function jsonResponse(
+  body,
+  status,
+  cors,
+  cacheControl = "no-store",
+  extraHeaders = null
+) {
   const headers = new Headers({
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": cacheControl,
     "X-Content-Type-Options": "nosniff",
   });
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      if (value !== undefined && value !== null) {
+        headers.set(key, String(value));
+      }
+    }
+  }
   applyCorsHeaders(headers, cors);
   return new Response(JSON.stringify(body), { status, headers });
 }
@@ -117,7 +132,8 @@ function isValidPreviewUrl(rawUrl) {
       parsed.hostname.toLowerCase() === ALLOWED_PREVIEW_HOST &&
       parsed.port === "" &&
       parsed.username === "" &&
-      parsed.password === ""
+      parsed.password === "" &&
+      parsed.pathname.toLowerCase().endsWith(".m4a")
     );
   } catch {
     return false;
@@ -288,13 +304,21 @@ async function lookupItunesRaw(ids) {
     ids.join(",")
   )}&country=CO`;
   const res = await fetch(lookupUrl, {
-    headers: { Accept: "application/json" },
+    headers: {
+      Accept: "application/json",
+      "User-Agent": ITUNES_USER_AGENT,
+    },
   });
-  if (!res.ok) {
-    return null;
+  if (res.status !== 200) {
+    console.warn(`[itunes-lookup] upstream returned status ${res.status}`);
+    return { ok: false, status: res.status, results: null };
   }
   const data = await res.json();
-  return Array.isArray(data?.results) ? data.results : [];
+  return {
+    ok: true,
+    status: res.status,
+    results: Array.isArray(data?.results) ? data.results : [],
+  };
 }
 
 async function handleTracks(request, url, ctx, cors) {
@@ -337,10 +361,21 @@ async function handleTracks(request, url, ctx, cors) {
   }
 
   try {
-    const results = await lookupItunesRaw(uniqueIds);
-    if (!results) {
-      return jsonResponse({ error: "Upstream lookup failed." }, 502, cors);
+    const lookup = await lookupItunesRaw(uniqueIds);
+    if (!lookup.ok) {
+      const diagHeaders =
+        Number.isFinite(lookup.status)
+          ? { "X-Upstream-Status": String(lookup.status) }
+          : null;
+      return jsonResponse(
+        { error: "Upstream lookup failed." },
+        502,
+        cors,
+        "no-store",
+        diagHeaders
+      );
     }
+    const results = lookup.results;
 
     const byId = new Map();
     for (const item of results) {
@@ -398,10 +433,11 @@ async function resolvePreviewUrl(request, trackId, ctx) {
     };
   }
 
-  const results = await lookupItunesRaw([trackId]);
-  if (!results) {
-    return { error: true };
+  const lookup = await lookupItunesRaw([trackId]);
+  if (!lookup.ok) {
+    return { error: true, upstreamStatus: lookup.status };
   }
+  const results = lookup.results;
 
   const match = results.find(
     (item) => item && item.wrapperType === "track" && String(item.trackId) === trackId
@@ -427,7 +463,7 @@ async function resolvePreviewUrl(request, trackId, ctx) {
   return resolved;
 }
 
-async function handlePreview(request, trackId, ctx, cors) {
+async function handlePreview(request, url, trackId, ctx, cors) {
   if (!TRACK_ID_RE.test(trackId)) {
     return jsonResponse({ error: "Invalid trackId." }, 400, cors);
   }
@@ -436,19 +472,38 @@ async function handlePreview(request, trackId, ctx, cors) {
   try {
     resolved = await resolvePreviewUrl(request, trackId, ctx);
   } catch {
-    return jsonResponse({ error: "Failed to resolve preview." }, 502, cors);
+    resolved = { error: true, upstreamStatus: null };
   }
 
+  let targetUrl = "";
   if (resolved.error) {
-    return jsonResponse({ error: "Upstream lookup failed." }, 502, cors);
-  }
-
-  if (!resolved.found || !resolved.previewUrl) {
-    return jsonResponse({ error: "Preview not available." }, 404, cors);
-  }
-
-  if (!isValidPreviewUrl(resolved.previewUrl)) {
-    return jsonResponse({ error: "Blocked preview origin." }, 403, cors);
+    const fallbackParam = url.searchParams.get("u");
+    if (fallbackParam) {
+      if (!isValidPreviewUrl(fallbackParam)) {
+        return jsonResponse({ error: "Blocked preview origin." }, 403, cors);
+      }
+      targetUrl = fallbackParam;
+    } else {
+      const diagHeaders =
+        Number.isFinite(resolved.upstreamStatus)
+          ? { "X-Upstream-Status": String(resolved.upstreamStatus) }
+          : null;
+      return jsonResponse(
+        { error: "Upstream lookup failed." },
+        502,
+        cors,
+        "no-store",
+        diagHeaders
+      );
+    }
+  } else {
+    if (!resolved.found || !resolved.previewUrl) {
+      return jsonResponse({ error: "Preview not available." }, 404, cors);
+    }
+    if (!isValidPreviewUrl(resolved.previewUrl)) {
+      return jsonResponse({ error: "Blocked preview origin." }, 403, cors);
+    }
+    targetUrl = resolved.previewUrl;
   }
 
   const upstreamHeaders = new Headers();
@@ -457,18 +512,41 @@ async function handlePreview(request, trackId, ctx, cors) {
     upstreamHeaders.set("Range", rangeHeader.trim());
   }
 
+  const method = request.method === "HEAD" ? "HEAD" : "GET";
+
   let upstreamRes;
   try {
-    upstreamRes = await fetch(resolved.previewUrl, {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
+    upstreamRes = await fetch(targetUrl, {
+      method,
       headers: upstreamHeaders,
       redirect: "manual",
     });
+
+    // Follow at most 1 redirect ONLY if Location stays on https://audio-ssl.itunes.apple.com/*.m4a
+    if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+      const location = upstreamRes.headers.get("Location");
+      let redirectUrl = "";
+      if (location) {
+        try {
+          redirectUrl = new URL(location, targetUrl).toString();
+        } catch {
+          redirectUrl = "";
+        }
+      }
+      if (!isValidPreviewUrl(redirectUrl)) {
+        return jsonResponse({ error: "Upstream redirect rejected." }, 502, cors);
+      }
+      upstreamRes = await fetch(redirectUrl, {
+        method,
+        headers: upstreamHeaders,
+        redirect: "manual",
+      });
+    }
   } catch {
     return jsonResponse({ error: "Upstream audio fetch failed." }, 502, cors);
   }
 
-  // Strictly block arbitrary redirects
+  // Strictly block any further redirects
   if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
     return jsonResponse({ error: "Upstream redirect rejected." }, 502, cors);
   }
@@ -543,7 +621,7 @@ export default {
 
     const previewMatch = pathname.match(PREVIEW_PATH_RE);
     if (previewMatch) {
-      return handlePreview(request, previewMatch[1], ctx, cors);
+      return handlePreview(request, url, previewMatch[1], ctx, cors);
     }
 
     return jsonResponse({ error: "Not found." }, 404, cors);
