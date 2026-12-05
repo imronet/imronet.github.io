@@ -21,6 +21,25 @@ const QUICK_COMMAND_ORDER = [
   "clear",
 ];
 
+const COMMAND_ALIASES = {
+  meow: "cat",
+  pspsps: "cat",
+  nfsmw: "blacklist",
+  m3gtr: "blacklist",
+  bass: "skrillex",
+};
+
+const EASTER_ACCENT_PREFIXES = [
+  "[FELIS.SYS]",
+  "[SIMS3.MEM]",
+  "[BLACKLIST",
+  "[SIMCITY.OPS]",
+  "[CLIP",
+  "[MBTI",
+  "[TELEMETRY",
+  "[TELEMETRIA",
+];
+
 const state = {
   lang: loadSavedLang(),
   vizMode: "spectrum",
@@ -377,10 +396,85 @@ function renderHeroMeta(lang) {
   });
 }
 
+function renderTicker(lang) {
+  const tickerDict = SITE_CONFIG.i18n[lang].ticker;
+  const section = document.getElementById("signal-ticker");
+  const viewport = document.getElementById("ticker-viewport");
+  const track = document.getElementById("ticker-track");
+  if (!track || !tickerDict) return;
+
+  if (section) {
+    section.setAttribute("aria-label", tickerDict.ariaLabel);
+  }
+  if (viewport) {
+    viewport.setAttribute("aria-label", tickerDict.ariaLabel);
+  }
+
+  const buildGroup = (isDuplicate) => {
+    const group = document.createElement("ul");
+    group.className = "ticker-group";
+    if (isDuplicate) {
+      group.setAttribute("aria-hidden", "true");
+    }
+
+    tickerDict.items.forEach((phrase) => {
+      const li = document.createElement("li");
+      li.className = "ticker-item";
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "ticker-item-text";
+      textSpan.textContent = phrase;
+
+      const sepSpan = document.createElement("span");
+      sepSpan.className = "ticker-sep";
+      sepSpan.setAttribute("aria-hidden", "true");
+      sepSpan.textContent = "///";
+
+      li.append(textSpan, sepSpan);
+      group.appendChild(li);
+    });
+
+    return group;
+  };
+
+  track.replaceChildren(buildGroup(false), buildGroup(true));
+}
+
 function renderAbout(lang) {
   const aboutDict = SITE_CONFIG.i18n[lang].about;
+  const dossierGrid = document.getElementById("subject-dossier-grid");
   const body = document.getElementById("about-body");
   const offscreen = document.getElementById("offscreen-list");
+
+  if (dossierGrid && Array.isArray(aboutDict.dossier)) {
+    dossierGrid.replaceChildren();
+    aboutDict.dossier.forEach(({ key, value, tooltip }) => {
+      const cell = document.createElement("div");
+      cell.className = "dossier-cell";
+
+      const dt = document.createElement("dt");
+      dt.className = "dossier-key";
+      dt.textContent = key;
+
+      const dd = document.createElement("dd");
+      dd.className = "dossier-val";
+
+      if (tooltip) {
+        const hint = document.createElement("span");
+        hint.className = "dossier-val-hint";
+        hint.title = tooltip;
+        hint.tabIndex = 0;
+        hint.setAttribute("aria-label", `${value} (${tooltip})`);
+        hint.textContent = value;
+        dd.appendChild(hint);
+      } else {
+        dd.textContent = value;
+      }
+
+      cell.append(dt, dd);
+      dossierGrid.appendChild(cell);
+    });
+  }
 
   if (body) {
     body.replaceChildren();
@@ -559,6 +653,62 @@ function renderToolbox(lang) {
 
     section.append(heading, list);
     container.appendChild(section);
+  });
+}
+
+function renderDirectory(lang) {
+  const grid = document.getElementById("directory-grid");
+  if (!grid || !Array.isArray(SITE_CONFIG.directoryGroups)) return;
+
+  grid.replaceChildren();
+  SITE_CONFIG.directoryGroups.forEach((group) => {
+    const column = document.createElement("div");
+    column.className = "directory-group";
+
+    const header = document.createElement("div");
+    header.className = "directory-group-header";
+
+    const title = document.createElement("h3");
+    title.className = "directory-group-title";
+    title.textContent = group.title[lang];
+
+    const count = document.createElement("span");
+    count.className = "directory-group-count";
+    count.textContent = `[${String(group.items.length).padStart(2, "0")}]`;
+
+    header.append(title, count);
+
+    const list = document.createElement("ul");
+    list.className = "directory-list";
+
+    group.items.forEach((item) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.className = "directory-row";
+      a.href = item.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.setAttribute("aria-label", `${item.name} (${item.handle})`);
+
+      const platform = document.createElement("span");
+      platform.className = "directory-platform";
+      platform.textContent = item.name;
+
+      const right = document.createElement("span");
+      right.className = "directory-row-right";
+
+      const handle = document.createElement("span");
+      handle.className = "directory-handle";
+      handle.textContent = item.handle;
+
+      right.append(handle, createArrowSvg("icon-svg directory-arrow"));
+      a.append(platform, right);
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+
+    column.append(header, list);
+    grid.appendChild(column);
   });
 }
 
@@ -1515,11 +1665,18 @@ function executeCommand(rawInput) {
 
   appendCommandEcho(trimmed);
 
-  const responseLines = consoleDict.commands[cmd];
+  const resolvedCmd = COMMAND_ALIASES[cmd] || cmd;
+  const responseLines = consoleDict.commands[resolvedCmd];
   if (responseLines) {
-    responseLines.forEach((line) => {
-      const isLoreLine = line.includes("The Ryzen develops.");
-      appendTerminalLine(line, isLoreLine ? "accent" : "");
+    responseLines.forEach((line, idx) => {
+      if (resolvedCmd === "cat" && idx < responseLines.length - 1) {
+        appendTerminalLine(line, "ascii");
+        return;
+      }
+      const isAccentLine =
+        line.includes("The Ryzen develops.") ||
+        EASTER_ACCENT_PREFIXES.some((prefix) => line.startsWith(prefix));
+      appendTerminalLine(line, isAccentLine ? "accent" : "");
     });
   } else {
     appendTerminalLine(`${consoleDict.unknownPrefix} ${trimmed}`, "error");
@@ -1595,12 +1752,23 @@ function applyLanguage(lang) {
   saveLang(lang);
   renderStaticI18n(lang);
   renderHeroMeta(lang);
+  renderTicker(lang);
   renderAbout(lang);
   renderProjects(lang);
   renderToolbox(lang);
+  renderDirectory(lang);
   renderNowPlaying();
   updateAudioControlsUI();
   updateDeckUI();
+}
+
+function logDevToolsGreeting() {
+  if (typeof console === "undefined" || typeof console.info !== "function") return;
+  console.info(
+    "%cMYTHIC SIGNAL 02 // im.ronet.site%c\nZero frameworks. Tuned for low latency and clear signal.\nInspecting under the hood? Hidden shell commands await (hint: 'cat', 'blacklist', 'motherlode').",
+    "color: #FF5A3A; background: #0D0D0D; border: 1px solid #262626; padding: 3px 8px; font-weight: 600; font-family: monospace;",
+    "color: #8E8C84; font-family: monospace;"
+  );
 }
 
 function initLanguageToggle() {
@@ -1619,6 +1787,7 @@ function initLanguageToggle() {
 }
 
 function init() {
+  logDevToolsGreeting();
   renderFooterLinks();
   renderMusicLinks();
   applyLanguage(state.lang);
