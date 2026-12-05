@@ -18,8 +18,8 @@ export const SITE_CONFIG = {
   // Leave empty ("") before deployment -- UI degrades cleanly with 0 errors.
   // --------------------------------------------------------------------------
   telemetry: {
-    workerBaseUrl: "", // e.g. "https://im-ronet-telemetry.<subdomain>.workers.dev"
-    nowPlayingPollMs: 30000,
+    workerBaseUrl: "https://signal.ronet.site", // e.g. "https://im-ronet-telemetry.<subdomain>.workers.dev"
+    nowPlayingPollMs: 10000,
   },
 
   // --------------------------------------------------------------------------
@@ -165,30 +165,16 @@ export const SITE_CONFIG = {
   // --------------------------------------------------------------------------
   audio: {
     tracks: [
-      {
-        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
-        title: "Night Bus Telemetry",
-        artist: "Ronet",
-        label: "UKG // 132 BPM",
-      },
-      {
-        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
-        title: "Raptor Pulse 02",
-        artist: "Ronet",
-        label: "RAPTOR HOUSE // 128 BPM",
-      },
-      {
-        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
-        title: "Subwoofer Fog",
-        artist: "Ronet",
-        label: "UKG // 134 BPM",
-      },
-      {
-        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
-        title: "Bogota 04:00 AM",
-        artist: "Ronet",
-        label: "EDM // 130 BPM",
-      },
+      { id: "6767922178", title: "raptor freq.", artist: "Ronet", label: "ORIGINAL" },
+      { id: "1891700321", title: "my eyes", artist: "Ronet", label: "ORIGINAL" },
+      { id: "1891697805", title: "odyssey", artist: "Ronet", label: "ORIGINAL" },
+      { id: "1892314763", title: "POKER", artist: "Ronet & Low Key", label: "ORIGINAL" },
+      { id: "6776024777", title: "Soma", artist: "Skrillex & Nitepunk", label: "BLUEPRINT" },
+      { id: "1853163224", title: "while you were sleeping", artist: "Skrillex, Virtual Riot & Nakeesha", label: "BLUEPRINT" },
+      { id: "1786147459", title: "Chup!", artist: "DJ Babatr", label: "RAPTOR HOUSE" },
+      { id: "1170303411", title: "Bunnydance", artist: "Oliver Heldens", label: "CLUB" },
+      { id: "1444164083", title: "El Teléfono", artist: "Héctor El Father & Wisin & Yandel", label: "CLASSIC" },
+      { id: "1477127775", title: "Al Natural", artist: "Tego Calderón", label: "CLASSIC" },
     ],
   },
 

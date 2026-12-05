@@ -2,6 +2,10 @@ name = "im-ronet-telemetry"
 main = "src/index.js"
 compatibility_date = "2025-05-01"
 
+routes = [
+  { pattern = "signal.ronet.site", custom_domain = true }
+]
+
 [vars]
 ALLOWED_ORIGINS = "https://im.ronet.site,http://127.0.0.1:4173,http://localhost:4173"
 
