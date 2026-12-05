@@ -8,6 +8,7 @@
 import { SITE_CONFIG } from "./data.js";
 
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
+const TRACK_ID_RE = /^\d{4,15}$/;
 
 const QUICK_COMMAND_ORDER = [
   "help",
@@ -29,6 +30,17 @@ const state = {
   vizLastTick: 0,
   cmdHistory: [],
   cmdHistoryIdx: -1,
+  nowPlaying: {
+    isPlaying: false,
+    title: "",
+    artist: "",
+    url: "",
+  },
+  nowPlayingTimerId: null,
+  tracks: (SITE_CONFIG.audio?.tracks || []).map((track) => ({ ...track })),
+  activeTrackIdx: 0,
+  deckStatusKey: "stateReady",
+  audioBlend: 0,
 };
 
 /* ============================================================================
@@ -55,6 +67,19 @@ function saveLang(lang) {
 
 function getNestedValue(obj, path) {
   return path.split(".").reduce((acc, part) => (acc ? acc[part] : undefined), obj);
+}
+
+function getWorkerBaseUrl() {
+  const raw = SITE_CONFIG.telemetry?.workerBaseUrl;
+  if (typeof raw !== "string") return "";
+  return raw.trim().replace(/\/+$/, "");
+}
+
+function formatTrackTime(seconds) {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const mins = Math.floor(safe / 60);
+  const secs = String(safe % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
 }
 
 function createArrowSvg(className = "icon-svg") {
@@ -99,6 +124,126 @@ function initBogotaClock() {
 
   renderClock();
   window.setInterval(renderClock, 1000);
+}
+
+/* ============================================================================
+   SPOTIFY NOW PLAYING (Header Slot -- Visibility-Aware Polling)
+   ============================================================================ */
+
+function renderNowPlaying() {
+  const slot = document.getElementById("now-playing-slot");
+  const link = document.getElementById("now-playing-link");
+  const text = document.getElementById("now-playing-text");
+  if (!slot || !link || !text) return;
+
+  const { isPlaying, title, artist, url } = state.nowPlaying;
+  if (!isPlaying || !title || !artist) {
+    slot.hidden = true;
+    return;
+  }
+
+  const label = `${artist} — ${title}`;
+  const prefix = SITE_CONFIG.i18n[state.lang].topbar.nowPlayingAria;
+  const safeUrl =
+    typeof url === "string" && url.startsWith("https://")
+      ? url
+      : "https://open.spotify.com";
+
+  text.textContent = label;
+  link.href = safeUrl;
+  link.title = label;
+  link.setAttribute("aria-label", `${prefix} ${label}`);
+  slot.hidden = false;
+}
+
+async function fetchNowPlaying() {
+  const baseUrl = getWorkerBaseUrl();
+  if (!baseUrl || document.visibilityState !== "visible") return;
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const res = await fetch(`${baseUrl}/now-playing`, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      state.nowPlaying = { isPlaying: false, title: "", artist: "", url: "" };
+      renderNowPlaying();
+      return;
+    }
+
+    const data = await res.json();
+    if (
+      data &&
+      data.isPlaying === true &&
+      typeof data.title === "string" &&
+      typeof data.artist === "string" &&
+      data.title.trim() &&
+      data.artist.trim()
+    ) {
+      state.nowPlaying = {
+        isPlaying: true,
+        title: data.title.trim(),
+        artist: data.artist.trim(),
+        url: typeof data.url === "string" ? data.url : "",
+      };
+    } else {
+      state.nowPlaying = { isPlaying: false, title: "", artist: "", url: "" };
+    }
+    renderNowPlaying();
+  } catch {
+    state.nowPlaying = { isPlaying: false, title: "", artist: "", url: "" };
+    renderNowPlaying();
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+function stopNowPlayingPolling() {
+  if (state.nowPlayingTimerId !== null) {
+    window.clearInterval(state.nowPlayingTimerId);
+    state.nowPlayingTimerId = null;
+  }
+}
+
+function startNowPlayingPolling() {
+  const baseUrl = getWorkerBaseUrl();
+  if (!baseUrl || document.visibilityState !== "visible") return;
+
+  stopNowPlayingPolling();
+  fetchNowPlaying();
+
+  const pollMs = Math.max(
+    15000,
+    Number(SITE_CONFIG.telemetry?.nowPlayingPollMs) || 30000
+  );
+  state.nowPlayingTimerId = window.setInterval(() => {
+    if (document.visibilityState === "visible") {
+      fetchNowPlaying();
+    }
+  }, pollMs);
+}
+
+function initNowPlaying() {
+  const baseUrl = getWorkerBaseUrl();
+  if (!baseUrl) {
+    renderNowPlaying();
+    return;
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      startNowPlayingPolling();
+    } else {
+      stopNowPlayingPolling();
+    }
+  });
+
+  if (document.visibilityState === "visible") {
+    startNowPlayingPolling();
+  }
 }
 
 /* ============================================================================
@@ -428,15 +573,219 @@ function renderFooterLinks() {
 }
 
 /* ============================================================================
-   SIGNAL // AUDIO ASCII OSCILLOSCOPE & SPECTRUM VISUALIZER
+   SIGNAL // AUDIO ASCII OSCILLOSCOPE, WEB AUDIO ANALYSER & PREVIEW DECK
    ============================================================================ */
 
 const SCOPE_COLS = 34;
 const SCOPE_ROWS = 7;
 const BAR_CHARS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 const NOISE_CHARS = [" ", ".", ":", "-", "=", "+", "*", "#", "%"];
+const PREVIEW_DEFAULT_DURATION = 30;
 
-function buildSpectrumFrame(t) {
+const audioEngine = {
+  el: null,
+  ctx: null,
+  analyser: null,
+  source: null,
+  freqData: null,
+  timeData: null,
+  loadedTrackId: null,
+  isPlaying: false,
+  lastBands: new Float32Array(SCOPE_COLS),
+  lastWave: new Float32Array(SCOPE_COLS),
+  lastRms: 0,
+  lastDb: -32,
+};
+
+function getAudioElement() {
+  if (audioEngine.el) return audioEngine.el;
+
+  const el = new Audio();
+  el.crossOrigin = "anonymous";
+  el.preload = "none";
+
+  el.addEventListener("playing", () => {
+    audioEngine.isPlaying = true;
+    state.deckStatusKey = "statePlaying";
+    updateAudioControlsUI();
+    updateDeckUI();
+  });
+
+  el.addEventListener("waiting", () => {
+    if (!el.paused) {
+      state.deckStatusKey = "stateLoading";
+      updateDeckUI();
+    }
+  });
+
+  el.addEventListener("pause", () => {
+    audioEngine.isPlaying = false;
+    if (!el.ended && state.deckStatusKey === "statePlaying") {
+      state.deckStatusKey = "statePaused";
+    }
+    updateAudioControlsUI();
+    updateDeckUI();
+  });
+
+  el.addEventListener("ended", () => {
+    audioEngine.isPlaying = false;
+    el.currentTime = 0;
+    state.deckStatusKey = "stateReady";
+    updateAudioControlsUI();
+    updateDeckUI();
+    updateDeckProgress();
+  });
+
+  el.addEventListener("timeupdate", () => {
+    updateDeckProgress();
+  });
+
+  el.addEventListener("loadedmetadata", () => {
+    updateDeckProgress();
+  });
+
+  el.addEventListener("error", () => {
+    audioEngine.isPlaying = false;
+    audioEngine.loadedTrackId = null;
+    state.deckStatusKey = "stateError";
+    updateAudioControlsUI();
+    updateDeckUI();
+    updateDeckProgress();
+  });
+
+  audioEngine.el = el;
+  return el;
+}
+
+function ensureAudioGraph() {
+  const el = getAudioElement();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return false;
+
+  if (!audioEngine.ctx) {
+    const ctx = new AudioCtx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.78;
+
+    const source = ctx.createMediaElementSource(el);
+    source.connect(analyser);
+    analyser.connect(ctx.destination);
+
+    audioEngine.ctx = ctx;
+    audioEngine.analyser = analyser;
+    audioEngine.source = source;
+    audioEngine.freqData = new Uint8Array(analyser.frequencyBinCount);
+    audioEngine.timeData = new Uint8Array(analyser.fftSize);
+  }
+
+  if (audioEngine.ctx.state === "suspended") {
+    audioEngine.ctx.resume().catch(() => {});
+  }
+
+  return true;
+}
+
+function extractAudioBands(freqData, sampleRate, fftSize, outBands) {
+  const binCount = freqData.length;
+  const binHz = sampleRate / fftSize;
+  const minHz = 42;
+  const maxHz = Math.min(15000, sampleRate * 0.45);
+  const ratio = maxHz / minHz;
+
+  for (let x = 0; x < SCOPE_COLS; x += 1) {
+    const fStart = minHz * Math.pow(ratio, x / SCOPE_COLS);
+    const fEnd = minHz * Math.pow(ratio, (x + 1) / SCOPE_COLS);
+
+    const binStart = Math.max(1, Math.min(binCount - 1, Math.floor(fStart / binHz)));
+    const binEnd = Math.max(binStart, Math.min(binCount - 1, Math.ceil(fEnd / binHz)));
+
+    let sum = 0;
+    let maxVal = 0;
+    let count = 0;
+    for (let b = binStart; b <= binEnd; b += 1) {
+      const v = freqData[b] / 255;
+      sum += v;
+      if (v > maxVal) maxVal = v;
+      count += 1;
+    }
+
+    const avg = count > 0 ? sum / count : 0;
+    const normX = x / (SCOPE_COLS - 1);
+    // Slight high-shelf tilt so upper harmonics stay articulate across the width
+    const tilt = 0.88 + 0.36 * normX;
+    const combined = (avg * 0.65 + maxVal * 0.35) * tilt;
+    outBands[x] = Math.max(0.03, Math.min(1, combined));
+  }
+}
+
+function extractAudioWaveAndRms(timeData, outWave) {
+  const len = timeData.length;
+  let sumSq = 0;
+  for (let i = 0; i < len; i += 1) {
+    const centered = (timeData[i] - 128) / 128;
+    sumSq += centered * centered;
+  }
+  const rms = Math.sqrt(sumSq / len);
+
+  // Locate a rising zero-crossing trigger in the first half for a steady trace
+  let trigger = 0;
+  const searchLimit = Math.floor(len * 0.5);
+  for (let i = 1; i < searchLimit; i += 1) {
+    if (timeData[i - 1] < 128 && timeData[i] >= 128) {
+      trigger = i;
+      break;
+    }
+  }
+
+  const windowSpan = Math.min(340, len - trigger - 1);
+  const step = Math.max(1, windowSpan / SCOPE_COLS);
+  for (let x = 0; x < SCOPE_COLS; x += 1) {
+    const idx = Math.min(len - 1, Math.floor(trigger + x * step));
+    const centered = ((timeData[idx] - 128) / 128) * 1.45;
+    outWave[x] = Math.max(-1, Math.min(1, centered));
+  }
+
+  return rms;
+}
+
+function sampleLiveAudioFrame() {
+  const isLive = Boolean(
+    audioEngine.isPlaying &&
+      audioEngine.analyser &&
+      audioEngine.freqData &&
+      audioEngine.timeData &&
+      audioEngine.ctx
+  );
+
+  if (isLive) {
+    audioEngine.analyser.getByteFrequencyData(audioEngine.freqData);
+    audioEngine.analyser.getByteTimeDomainData(audioEngine.timeData);
+
+    extractAudioBands(
+      audioEngine.freqData,
+      audioEngine.ctx.sampleRate || 48000,
+      audioEngine.analyser.fftSize,
+      audioEngine.lastBands
+    );
+
+    const rms = extractAudioWaveAndRms(audioEngine.timeData, audioEngine.lastWave);
+    audioEngine.lastRms = rms;
+    const rawDb = 20 * Math.log10(Math.max(0.001, rms));
+    audioEngine.lastDb = Math.max(-60, Math.min(0, rawDb));
+
+    state.audioBlend = Math.min(1, state.audioBlend + 0.18);
+  } else if (state.audioBlend > 0) {
+    state.audioBlend = Math.max(0, state.audioBlend - 0.08);
+    for (let x = 0; x < SCOPE_COLS; x += 1) {
+      audioEngine.lastBands[x] *= 0.86;
+      audioEngine.lastWave[x] *= 0.86;
+    }
+    audioEngine.lastRms *= 0.86;
+  }
+}
+
+function buildSpectrumFrame(t, blend) {
   const bands = new Array(SCOPE_COLS);
   let peak = 0;
 
@@ -454,7 +803,15 @@ function buildSpectrumFrame(t) {
       (0.18 + 0.25 * Math.cos(t * 3.1 - x * 0.7));
     const ripple = 0.08 * Math.sin(t * 4.3 + x * 1.15);
 
-    const level = Math.max(0.05, Math.min(1, subWeight + midWeight + highWeight + ripple));
+    const simLevel = Math.max(
+      0.05,
+      Math.min(1, subWeight + midWeight + highWeight + ripple)
+    );
+    const level =
+      blend > 0
+        ? simLevel * (1 - blend) + audioEngine.lastBands[x] * blend
+        : simLevel;
+
     bands[x] = level;
     if (level > peak) peak = level;
   }
@@ -479,30 +836,31 @@ function buildSpectrumFrame(t) {
   return { text: rows.join("\n"), peak };
 }
 
-function buildWaveFrame(t) {
+function buildWaveFrame(t, blend) {
   const midRow = Math.floor(SCOPE_ROWS / 2);
   const grid = Array.from({ length: SCOPE_ROWS }, (_, r) =>
     Array.from({ length: SCOPE_COLS }, () => (r === midRow ? "·" : " "))
   );
   let peak = 0;
+  let prevSample = 0;
 
   for (let x = 0; x < SCOPE_COLS; x += 1) {
     const nx = x / SCOPE_COLS;
     const carrier = Math.sin(nx * Math.PI * 4 + t * 2.4);
     const harmonic = 0.42 * Math.sin(nx * Math.PI * 9 - t * 3.7);
     const mod = 0.72 + 0.28 * Math.sin(t * 1.1);
-    const val = ((carrier + harmonic) / 1.42) * mod; // -1..1
+    const simVal = ((carrier + harmonic) / 1.42) * mod; // -1..1
+    const val =
+      blend > 0 ? simVal * (1 - blend) + audioEngine.lastWave[x] * blend : simVal;
+
     peak = Math.max(peak, Math.abs(val));
 
     const yFloat = (1 - (val * 0.5 + 0.5)) * (SCOPE_ROWS - 1);
     const y = Math.max(0, Math.min(SCOPE_ROWS - 1, Math.round(yFloat)));
 
     // Differentiate crest, trough, and slope with clean ASCII symbols
-    const prevVal =
-      (Math.sin(((x - 1) / SCOPE_COLS) * Math.PI * 4 + t * 2.4) +
-        0.42 * Math.sin(((x - 1) / SCOPE_COLS) * Math.PI * 9 - t * 3.7)) /
-      1.42;
-    const slope = val - prevVal;
+    const slope = x === 0 ? 0 : val - prevSample;
+    prevSample = val;
 
     let glyph = "═";
     if (slope > 0.16) glyph = "╱";
@@ -515,9 +873,13 @@ function buildWaveFrame(t) {
   return { text: grid.map((r) => r.join("")).join("\n"), peak };
 }
 
-function buildNoiseFrame(t) {
+function buildNoiseFrame(t, blend) {
   const rows = [];
   let peak = 0;
+
+  // Modulate noise texture energy by live RMS level when audio is active
+  const audioEnergy = Math.max(0.18, Math.min(1.35, 0.22 + audioEngine.lastRms * 2.9));
+  const energyScale = blend > 0 ? 1 * (1 - blend) + audioEnergy * blend : 1;
 
   for (let y = 0; y < SCOPE_ROWS; y += 1) {
     let line = "";
@@ -531,8 +893,16 @@ function buildNoiseFrame(t) {
               t * 2.1 +
               Math.cos(x * 0.19 - t * 1.4) * 2.2
           );
-      const grain = Math.abs(Math.sin((x * 12.9898 + y * 78.233 + Math.floor(t * 10) * 0.5) * 43758.5453)) % 1;
-      const density = wave * 0.65 + grain * 0.35;
+      const grain =
+        Math.abs(
+          Math.sin(
+            (x * 12.9898 + y * 78.233 + Math.floor(t * 10) * 0.5) * 43758.5453
+          )
+        ) % 1;
+      const density = Math.max(
+        0,
+        Math.min(0.999, (wave * 0.65 + grain * 0.35) * energyScale)
+      );
       if (density > peak) peak = density;
 
       const idx = Math.max(
@@ -554,11 +924,25 @@ function updateAudioControlsUI() {
   const toggleLabel = document.getElementById("viz-toggle-label");
   const toggleIcon = document.getElementById("viz-toggle-icon");
   const modeReadout = document.getElementById("scope-mode-readout");
+  const sourceReadout = document.getElementById("scope-source-readout");
   const canvas = document.getElementById("audio-visualizer");
 
   if (statusBadge) {
-    statusBadge.textContent = state.vizRunning ? dict.statusLive : dict.statusHold;
+    if (!state.vizRunning) {
+      statusBadge.textContent = dict.statusHold;
+    } else if (audioEngine.isPlaying) {
+      statusBadge.textContent = dict.statusAudio;
+    } else {
+      statusBadge.textContent = dict.statusLive;
+    }
     statusBadge.classList.toggle("is-paused", !state.vizRunning);
+  }
+
+  if (sourceReadout) {
+    sourceReadout.textContent = audioEngine.isPlaying
+      ? dict.sourceAudio
+      : dict.sourceSim;
+    sourceReadout.classList.toggle("is-live", audioEngine.isPlaying);
   }
 
   if (toggleBtn && toggleLabel && toggleIcon) {
@@ -596,20 +980,26 @@ function renderAudioFrame() {
   const peakEl = document.getElementById("scope-peak-readout");
   if (!canvas) return;
 
+  sampleLiveAudioFrame();
+  const blend = state.audioBlend;
+
   let result;
   if (state.vizMode === "wave") {
-    result = buildWaveFrame(state.vizPhase);
+    result = buildWaveFrame(state.vizPhase, blend);
   } else if (state.vizMode === "noise") {
-    result = buildNoiseFrame(state.vizPhase);
+    result = buildNoiseFrame(state.vizPhase, blend);
   } else {
-    result = buildSpectrumFrame(state.vizPhase);
+    result = buildSpectrumFrame(state.vizPhase, blend);
   }
 
   canvas.textContent = result.text;
 
   if (peakEl) {
-    const rawDb = 20 * Math.log10(Math.max(0.08, Math.min(0.988, result.peak)));
-    const db = Math.abs(rawDb) < 0.05 ? "0.0" : rawDb.toFixed(1);
+    const simDb = 20 * Math.log10(Math.max(0.08, Math.min(0.988, result.peak)));
+    const blendedDb =
+      blend > 0 ? simDb * (1 - blend) + audioEngine.lastDb * blend : simDb;
+    const clampedDb = Math.max(-60, Math.min(0, blendedDb));
+    const db = Math.abs(clampedDb) < 0.05 ? "0.0" : clampedDb.toFixed(1);
     peakEl.textContent = `PEAK: ${db} dBFS`;
   }
 }
@@ -680,6 +1070,385 @@ function initAudioVisualizer() {
   if (state.vizRunning) {
     startVisualizer();
   }
+}
+
+/* ============================================================================
+   AUDIO PREVIEW MINI-DECK (30s Previews via Worker + Web Audio AnalyserNode)
+   ============================================================================ */
+
+function getActiveTrack() {
+  if (!state.tracks.length) return null;
+  const idx = ((state.activeTrackIdx % state.tracks.length) + state.tracks.length) % state.tracks.length;
+  state.activeTrackIdx = idx;
+  return state.tracks[idx];
+}
+
+function updateDeckProgress() {
+  const timeEl = document.getElementById("deck-time-readout");
+  const fillEl = document.getElementById("deck-progress-fill");
+  const barEl = document.getElementById("deck-progress-bar");
+
+  const el = audioEngine.el;
+  const hasRealDuration = Boolean(el && Number.isFinite(el.duration) && el.duration > 0);
+  const duration = hasRealDuration ? el.duration : PREVIEW_DEFAULT_DURATION;
+  const current = hasRealDuration ? Math.min(el.currentTime, duration) : 0;
+  const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+  const formatted = `${formatTrackTime(current)} / ${formatTrackTime(duration)}`;
+
+  if (timeEl) {
+    timeEl.textContent = formatted;
+  }
+  if (fillEl) {
+    fillEl.style.width = `${pct.toFixed(2)}%`;
+  }
+  if (barEl) {
+    barEl.classList.toggle("is-disabled", !hasRealDuration);
+    barEl.setAttribute("aria-valuemax", String(Math.round(duration)));
+    barEl.setAttribute("aria-valuenow", String(Math.round(current)));
+    barEl.setAttribute("aria-valuetext", formatted);
+  }
+}
+
+function renderDeckTrackSelector() {
+  const container = document.getElementById("deck-track-selector");
+  if (!container) return;
+
+  container.replaceChildren();
+  state.tracks.forEach((track, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "deck-track-btn";
+    const isActive = idx === state.activeTrackIdx;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+
+    const idxSpan = document.createElement("span");
+    idxSpan.className = "deck-track-idx";
+    idxSpan.textContent = String(idx + 1).padStart(2, "0");
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "deck-track-name";
+    nameSpan.textContent = track.title;
+
+    btn.title = `${track.artist} — ${track.title}`;
+    btn.append(idxSpan, nameSpan);
+
+    btn.addEventListener("click", () => {
+      if (idx === state.activeTrackIdx && audioEngine.isPlaying) {
+        pauseDeckPlayback();
+      } else {
+        selectAndPlayTrack(idx);
+      }
+    });
+
+    container.appendChild(btn);
+  });
+}
+
+function updateDeckUI() {
+  const deckDict = SITE_CONFIG.i18n[state.lang].audio.deck;
+  const deckEl = document.getElementById("audio-deck");
+  const controlsEl = document.getElementById("deck-controls");
+  const prevBtn = document.getElementById("deck-prev-btn");
+  const playBtn = document.getElementById("deck-play-btn");
+  const playIcon = document.getElementById("deck-play-icon");
+  const nextBtn = document.getElementById("deck-next-btn");
+  const progressBar = document.getElementById("deck-progress-bar");
+  const selectorEl = document.getElementById("deck-track-selector");
+  const titleEl = document.getElementById("deck-track-title");
+  const statusEl = document.getElementById("deck-status-text");
+
+  if (deckEl) deckEl.setAttribute("aria-label", deckDict.regionAria);
+  if (controlsEl) controlsEl.setAttribute("aria-label", deckDict.controlsAria);
+  if (prevBtn) prevBtn.setAttribute("aria-label", deckDict.prevAria);
+  if (nextBtn) nextBtn.setAttribute("aria-label", deckDict.nextAria);
+  if (progressBar) progressBar.setAttribute("aria-label", deckDict.seekAria);
+  if (selectorEl) selectorEl.setAttribute("aria-label", deckDict.trackListAria);
+
+  const track = getActiveTrack();
+  if (titleEl && track) {
+    const label = `${track.artist} — ${track.title}`;
+    titleEl.textContent = label;
+    titleEl.title = track.label ? `${label} (${track.label})` : label;
+  }
+
+  if (statusEl) {
+    const statusLabel = deckDict[state.deckStatusKey] || deckDict.stateReady;
+    statusEl.textContent = statusLabel;
+    statusEl.classList.toggle("is-playing", state.deckStatusKey === "statePlaying");
+    statusEl.classList.toggle(
+      "is-notice",
+      state.deckStatusKey === "stateUnconfigured" ||
+        state.deckStatusKey === "stateNoTrackId" ||
+        state.deckStatusKey === "stateError"
+    );
+  }
+
+  if (playBtn && playIcon) {
+    const playing = audioEngine.isPlaying;
+    playBtn.classList.toggle("is-playing", playing);
+    playBtn.setAttribute("aria-pressed", String(playing));
+    playBtn.setAttribute("aria-label", playing ? deckDict.pauseAria : deckDict.playAria);
+
+    const path = playIcon.querySelector("path");
+    if (path) {
+      path.setAttribute(
+        "d",
+        playing ? "M5.5 3.5v9M10.5 3.5v9" : "M5 3.5 12.5 8 5 12.5v-9Z"
+      );
+    }
+  }
+
+  renderDeckTrackSelector();
+}
+
+function pauseDeckPlayback() {
+  if (audioEngine.el && !audioEngine.el.paused) {
+    audioEngine.el.pause();
+  }
+  audioEngine.isPlaying = false;
+  state.deckStatusKey = "statePaused";
+  updateAudioControlsUI();
+  updateDeckUI();
+}
+
+function resumeVisualizerForPlayback() {
+  if (!state.vizRunning) {
+    state.vizRunning = true;
+    updateAudioControlsUI();
+    startVisualizer();
+  }
+}
+
+function selectAndPlayTrack(idx) {
+  if (!state.tracks.length) return;
+  state.activeTrackIdx =
+    ((idx % state.tracks.length) + state.tracks.length) % state.tracks.length;
+  const track = getActiveTrack();
+  if (!track) return;
+
+  const baseUrl = getWorkerBaseUrl();
+  if (!baseUrl) {
+    if (audioEngine.el && !audioEngine.el.paused) {
+      audioEngine.el.pause();
+    }
+    audioEngine.isPlaying = false;
+    state.deckStatusKey = "stateUnconfigured";
+    updateAudioControlsUI();
+    updateDeckUI();
+    updateDeckProgress();
+    return;
+  }
+
+  const trackId = typeof track.id === "string" ? track.id.trim() : "";
+  if (!TRACK_ID_RE.test(trackId)) {
+    if (audioEngine.el && !audioEngine.el.paused) {
+      audioEngine.el.pause();
+    }
+    audioEngine.isPlaying = false;
+    state.deckStatusKey = "stateNoTrackId";
+    updateAudioControlsUI();
+    updateDeckUI();
+    updateDeckProgress();
+    return;
+  }
+
+  ensureAudioGraph();
+  resumeVisualizerForPlayback();
+
+  const el = getAudioElement();
+  if (audioEngine.loadedTrackId !== trackId) {
+    el.pause();
+    el.src = `${baseUrl}/preview/${trackId}`;
+    el.currentTime = 0;
+    audioEngine.loadedTrackId = trackId;
+  }
+
+  state.deckStatusKey = "stateLoading";
+  updateDeckUI();
+  updateDeckProgress();
+
+  const playPromise = el.play();
+  if (playPromise && typeof playPromise.catch === "function") {
+    playPromise.catch(() => {
+      audioEngine.isPlaying = false;
+      state.deckStatusKey = "stateError";
+      updateAudioControlsUI();
+      updateDeckUI();
+    });
+  }
+}
+
+function toggleDeckPlayback() {
+  if (audioEngine.isPlaying) {
+    pauseDeckPlayback();
+    return;
+  }
+
+  const track = getActiveTrack();
+  const baseUrl = getWorkerBaseUrl();
+  const trackId = track && typeof track.id === "string" ? track.id.trim() : "";
+
+  if (
+    baseUrl &&
+    TRACK_ID_RE.test(trackId) &&
+    audioEngine.el &&
+    audioEngine.loadedTrackId === trackId &&
+    audioEngine.el.src
+  ) {
+    ensureAudioGraph();
+    resumeVisualizerForPlayback();
+    state.deckStatusKey = "stateLoading";
+    updateDeckUI();
+    const playPromise = audioEngine.el.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        audioEngine.isPlaying = false;
+        state.deckStatusKey = "stateError";
+        updateAudioControlsUI();
+        updateDeckUI();
+      });
+    }
+    return;
+  }
+
+  selectAndPlayTrack(state.activeTrackIdx);
+}
+
+function stepTrack(delta) {
+  if (!state.tracks.length) return;
+  const nextIdx =
+    (state.activeTrackIdx + delta + state.tracks.length) % state.tracks.length;
+
+  if (audioEngine.isPlaying) {
+    selectAndPlayTrack(nextIdx);
+    return;
+  }
+
+  state.activeTrackIdx = nextIdx;
+  if (audioEngine.el) {
+    audioEngine.el.pause();
+    audioEngine.el.currentTime = 0;
+    audioEngine.loadedTrackId = null;
+  }
+  state.deckStatusKey = "stateReady";
+  updateDeckUI();
+  updateDeckProgress();
+}
+
+function seekDeckToRatio(ratio) {
+  const el = audioEngine.el;
+  if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+  const clamped = Math.max(0, Math.min(1, ratio));
+  el.currentTime = clamped * el.duration;
+  updateDeckProgress();
+}
+
+async function hydrateTrackMetadata() {
+  const baseUrl = getWorkerBaseUrl();
+  if (!baseUrl) return;
+
+  const validIds = state.tracks
+    .map((t) => (typeof t.id === "string" ? t.id.trim() : ""))
+    .filter((id) => TRACK_ID_RE.test(id));
+
+  if (validIds.length === 0) return;
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const res = await fetch(
+      `${baseUrl}/tracks?ids=${encodeURIComponent(validIds.join(","))}`,
+      { signal: controller.signal }
+    );
+    if (!res.ok) return;
+
+    const payload = await res.json();
+    const list = Array.isArray(payload) ? payload : payload?.tracks;
+    if (!Array.isArray(list)) return;
+
+    const byId = new Map();
+    list.forEach((item) => {
+      if (item && typeof item.id === "string") {
+        byId.set(item.id, item);
+      }
+    });
+
+    let updated = false;
+    state.tracks.forEach((track) => {
+      const id = typeof track.id === "string" ? track.id.trim() : "";
+      const fresh = byId.get(id);
+      if (!fresh) return;
+      if (typeof fresh.title === "string" && fresh.title.trim()) {
+        track.title = fresh.title.trim();
+        updated = true;
+      }
+      if (typeof fresh.artist === "string" && fresh.artist.trim()) {
+        track.artist = fresh.artist.trim();
+        updated = true;
+      }
+    });
+
+    if (updated) {
+      updateDeckUI();
+    }
+  } catch {
+    // Keep instant 0ms fallback labels silently
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+function initAudioDeck() {
+  const prevBtn = document.getElementById("deck-prev-btn");
+  const playBtn = document.getElementById("deck-play-btn");
+  const nextBtn = document.getElementById("deck-next-btn");
+  const progressBar = document.getElementById("deck-progress-bar");
+
+  if (prevBtn) {
+    prevBtn.addEventListener("click", () => stepTrack(-1));
+  }
+  if (playBtn) {
+    playBtn.addEventListener("click", () => toggleDeckPlayback());
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => stepTrack(1));
+  }
+
+  if (progressBar) {
+    progressBar.addEventListener("click", (event) => {
+      const rect = progressBar.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      seekDeckToRatio((event.clientX - rect.left) / rect.width);
+    });
+
+    progressBar.addEventListener("keydown", (event) => {
+      const el = audioEngine.el;
+      if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        el.currentTime = Math.min(el.duration, el.currentTime + 2);
+        updateDeckProgress();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        el.currentTime = Math.max(0, el.currentTime - 2);
+        updateDeckProgress();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        el.currentTime = 0;
+        updateDeckProgress();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        el.currentTime = el.duration;
+        updateDeckProgress();
+      }
+    });
+  }
+
+  updateDeckUI();
+  updateDeckProgress();
+  hydrateTrackMetadata();
 }
 
 /* ============================================================================
@@ -829,7 +1598,9 @@ function applyLanguage(lang) {
   renderAbout(lang);
   renderProjects(lang);
   renderToolbox(lang);
+  renderNowPlaying();
   updateAudioControlsUI();
+  updateDeckUI();
 }
 
 function initLanguageToggle() {
@@ -853,8 +1624,10 @@ function init() {
   applyLanguage(state.lang);
   initLanguageToggle();
   initBogotaClock();
+  initNowPlaying();
   initHeroAscii();
   initAudioVisualizer();
+  initAudioDeck();
   initConsole();
 }
 

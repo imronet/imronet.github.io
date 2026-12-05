@@ -14,6 +14,15 @@ export const SITE_CONFIG = {
   year: "2026",
 
   // --------------------------------------------------------------------------
+  // LIVE TELEMETRY WORKER (Cloudflare Worker base URL, no trailing slash)
+  // Leave empty ("") before deployment -- UI degrades cleanly with 0 errors.
+  // --------------------------------------------------------------------------
+  telemetry: {
+    workerBaseUrl: "", // e.g. "https://im-ronet-telemetry.<subdomain>.workers.dev"
+    nowPlayingPollMs: 30000,
+  },
+
+  // --------------------------------------------------------------------------
   // EXTERNAL LINKS (Quick-edit your URLs here)
   // --------------------------------------------------------------------------
   links: {
@@ -48,6 +57,40 @@ export const SITE_CONFIG = {
       url: "https://music.youtube.com/channel/YOUR_YOUTUBE_MUSIC_ID", // <-- EDIT ME
     },
   ],
+
+  // --------------------------------------------------------------------------
+  // SIGNAL // AUDIO PREVIEW DECK (30s previews via Worker /preview/:trackId)
+  // Paste real Apple Music / iTunes numeric track IDs into `id` below
+  // (e.g. "1742891032"). Fallback titles/artists render immediately at 0ms.
+  // --------------------------------------------------------------------------
+  audio: {
+    tracks: [
+      {
+        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
+        title: "Night Bus Telemetry",
+        artist: "Ronet",
+        label: "UKG // 132 BPM",
+      },
+      {
+        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
+        title: "Raptor Pulse 02",
+        artist: "Ronet",
+        label: "RAPTOR HOUSE // 128 BPM",
+      },
+      {
+        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
+        title: "Subwoofer Fog",
+        artist: "Ronet",
+        label: "UKG // 134 BPM",
+      },
+      {
+        id: "", // <-- PASTE APPLE MUSIC / ITUNES TRACK ID HERE
+        title: "Bogota 04:00 AM",
+        artist: "Ronet",
+        label: "EDM // 130 BPM",
+      },
+    ],
+  },
 
   // --------------------------------------------------------------------------
   // ASCII WORDMARKS (Desktop wide + Mobile compact so 360px never overflows)
@@ -214,6 +257,7 @@ export const SITE_CONFIG = {
         signal: "SIGNAL // LIVE",
         clockLabel: "Bogota local time",
         langToggleAria: "Switch language to Spanish",
+        nowPlayingAria: "Now playing on Spotify:",
       },
       hero: {
         kicker: "UNIT 02 // PERSONAL TELEMETRY & FIELD NOTES",
@@ -260,9 +304,30 @@ export const SITE_CONFIG = {
         stateRunning: "PAUSE",
         statePaused: "RESUME",
         statusLive: "LIVE // 48kHz",
+        statusAudio: "AUDIO // LIVE",
         statusHold: "HOLD // PAUSED",
+        sourceSim: "SRC: SIM",
+        sourceAudio: "SRC: AUDIO",
         listenLabel: "LISTEN ON",
         visualizerCaption: "Real-time generative ASCII telemetry -- click modes to inspect waveform.",
+        deck: {
+          kicker: "PREVIEW DECK // 30S",
+          regionAria: "Audio preview deck",
+          controlsAria: "Playback controls",
+          prevAria: "Previous track",
+          playAria: "Play track preview",
+          pauseAria: "Pause track preview",
+          nextAria: "Next track",
+          seekAria: "Seek preview position",
+          trackListAria: "Select preview track",
+          stateReady: "READY",
+          stateLoading: "BUFFERING...",
+          statePlaying: "PLAYING",
+          statePaused: "PAUSED",
+          stateUnconfigured: "OFFLINE // SET WORKER URL",
+          stateNoTrackId: "NO TRACK ID SET",
+          stateError: "PREVIEW UNAVAILABLE",
+        },
       },
       projects: {
         index: "03",
@@ -368,6 +433,7 @@ export const SITE_CONFIG = {
         signal: "SENAL // EN VIVO",
         clockLabel: "Hora local de Bogota",
         langToggleAria: "Cambiar idioma a ingles",
+        nowPlayingAria: "Sonando ahora en Spotify:",
       },
       hero: {
         kicker: "UNIDAD 02 // TELEMETRIA PERSONAL Y NOTAS DE CAMPO",
@@ -414,9 +480,30 @@ export const SITE_CONFIG = {
         stateRunning: "PAUSAR",
         statePaused: "REANUDAR",
         statusLive: "EN VIVO // 48kHz",
+        statusAudio: "AUDIO // VIVO",
         statusHold: "PAUSA // HOLD",
+        sourceSim: "FTE: SIM",
+        sourceAudio: "FTE: AUDIO",
         listenLabel: "ESCUCHAR EN",
         visualizerCaption: "Telemetria ASCII generativa en tiempo real -- cambia el modo para inspeccionar la senal.",
+        deck: {
+          kicker: "DECK PREVIEW // 30S",
+          regionAria: "Reproductor de previews de audio",
+          controlsAria: "Controles de reproduccion",
+          prevAria: "Pista anterior",
+          playAria: "Reproducir preview de la pista",
+          pauseAria: "Pausar preview de la pista",
+          nextAria: "Siguiente pista",
+          seekAria: "Posicion del preview",
+          trackListAria: "Seleccionar pista de preview",
+          stateReady: "LISTO",
+          stateLoading: "CARGANDO...",
+          statePlaying: "SONANDO",
+          statePaused: "PAUSADO",
+          stateUnconfigured: "INACTIVO // CONFIGURA WORKER",
+          stateNoTrackId: "SIN TRACK ID",
+          stateError: "PREVIEW NO DISPONIBLE",
+        },
       },
       projects: {
         index: "03",

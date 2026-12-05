@@ -1,0 +1,11 @@
+name = "im-ronet-telemetry"
+main = "src/index.js"
+compatibility_date = "2025-05-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://im.ronet.site,http://127.0.0.1:4173,http://localhost:4173"
+
+# Secrets (never hardcode here -- set via `wrangler secret put <NAME>`):
+# - SPOTIFY_CLIENT_ID
+# - SPOTIFY_CLIENT_SECRET
+# - SPOTIFY_REFRESH_TOKEN
