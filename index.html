@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ronet // QA, Homelab Systems &amp; Audio</title>
+    <meta
+      name="description"
+      content="Personal portfolio of Ronet (im.ronet.site) -- QA Tester II at Electronic Arts, self-hosted homelab builder, and independent electronic music producer."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23000000'/%3E%3Crect x='2' y='2' width='28' height='28' rx='2' fill='none' stroke='%23262626' stroke-width='1.5'/%3E%3Crect x='11' y='11' width='10' height='10' rx='1' fill='%23FF5A3A'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content" data-i18n="skipLink">Skip to main content</a>
+
+    <!-- =================================================================== -->
+    <!-- TOP TELEMETRY BAR                                                   -->
+    <!-- =================================================================== -->
+    <header class="telemetry-bar" role="banner">
+      <div class="telemetry-inner">
+        <div class="telemetry-left">
+          <span class="signal-pill">
+            <span class="signal-dot" aria-hidden="true"></span>
+            <span data-i18n="topbar.signal">SIGNAL // LIVE</span>
+          </span>
+          <span class="telemetry-divider" aria-hidden="true">/</span>
+          <a class="telemetry-domain" href="#top" aria-label="im.ronet.site home">im.ronet.site</a>
+        </div>
+
+        <div class="telemetry-right">
+          <div class="clock-readout" aria-live="off">
+            <svg
+              class="icon-svg"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 4.75V8l2.25 1.5" />
+            </svg>
+            <time id="bogota-clock" class="tabular-nums" aria-label="Bogota local time">
+              --:--:-- UTC-05
+            </time>
+          </div>
+
+          <button
+            type="button"
+            id="lang-toggle"
+            class="lang-toggle"
+            aria-label="Switch language to Spanish"
+          >
+            <span class="lang-option is-active" data-lang-opt="en">EN</span>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <span class="lang-option" data-lang-opt="es">ES</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- MAIN SHELL                                                          -->
+    <!-- =================================================================== -->
+    <main id="main-content" class="page-shell">
+      <!-- HERO ASCII PANEL -->
+      <section id="top" class="hero-panel card" aria-labelledby="hero-heading">
+        <div class="hero-top-strip">
+          <span class="mono-kicker" data-i18n="hero.kicker">
+            UNIT 02 // PERSONAL TELEMETRY &amp; FIELD NOTES
+          </span>
+          <span class="hero-serial mono-meta" aria-hidden="true">MYTHIC SIGNAL 02</span>
+        </div>
+
+        <div class="hero-grid">
+          <div class="hero-wordmark-wrap">
+            <h1 id="hero-heading" class="sr-only" data-i18n="hero.ariaWordmark">RONET</h1>
+            <pre
+              id="ascii-wordmark-desktop"
+              class="ascii-wordmark ascii-desktop"
+              aria-hidden="true"
+            ></pre>
+            <pre
+              id="ascii-wordmark-mobile"
+              class="ascii-wordmark ascii-mobile"
+              aria-hidden="true"
+            ></pre>
+          </div>
+
+          <dl id="hero-meta-list" class="hero-meta-list" aria-label="Operator telemetry metadata"></dl>
+        </div>
+
+        <div class="hero-philosophy">
+          <span class="philosophy-label" data-i18n="hero.philosophyLabel">PHILOSOPHY ::</span>
+          <p class="philosophy-text" data-i18n="hero.philosophyText">
+            Intelligence where needed. Code everywhere else.
+          </p>
+        </div>
+      </section>
+
+      <!-- MAIN BENTO GRID (12 COLS DESKTOP / 1 COL MOBILE) -->
+      <div class="bento-grid">
+        <!-- =============================================================== -->
+        <!-- CARD 01: ABOUT (7 COLS)                                         -->
+        <!-- =============================================================== -->
+        <section class="card card-about" aria-labelledby="about-title">
+          <header class="card-header">
+            <div class="card-kicker-group">
+              <span class="card-index" data-i18n="about.index">01</span>
+              <span class="mono-kicker" data-i18n="about.kicker">OPERATOR // PROFILE</span>
+            </div>
+            <svg
+              class="icon-svg card-icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <rect x="2" y="2" width="12" height="12" rx="1" />
+              <path d="M5 6.5h6M5 9.5h4" />
+            </svg>
+          </header>
+
+          <div class="about-headline-row">
+            <h2 id="about-title" class="card-title" data-i18n="about.title">About</h2>
+            <span class="status-chip" data-i18n="about.statusTag">QA TESTER II @ ELECTRONIC ARTS</span>
+          </div>
+
+          <div id="about-body" class="about-copy"></div>
+
+          <div class="offscreen-strip">
+            <span class="mono-kicker offscreen-label" data-i18n="about.offscreenLabel">
+              OFF-SCREEN SIGNALS
+            </span>
+            <ul id="offscreen-list" class="offscreen-tags"></ul>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- CARD 02: SIGNAL // AUDIO (5 COLS)                               -->
+        <!-- =============================================================== -->
+        <section class="card card-audio" aria-labelledby="audio-title">
+          <header class="card-header">
+            <div class="card-kicker-group">
+              <span class="card-index" data-i18n="audio.index">02</span>
+              <span class="mono-kicker" data-i18n="audio.kicker">SIGNAL // AUDIO</span>
+            </div>
+            <span id="audio-status-badge" class="audio-state-readout tabular-nums">
+              LIVE // 48kHz
+            </span>
+          </header>
+
+          <h2 id="audio-title" class="sr-only" data-i18n="audio.title">Oscilloscope &amp; Releases</h2>
+
+          <div class="scope-module">
+            <div class="scope-screen" role="region" aria-label="ASCII audio signal oscilloscope">
+              <pre id="audio-visualizer" class="scope-canvas" aria-hidden="true"></pre>
+              <div class="scope-telemetry-bar tabular-nums">
+                <span id="scope-mode-readout">MODE: SPECTRUM</span>
+                <span id="scope-peak-readout">PEAK: -3.2 dBFS</span>
+              </div>
+            </div>
+
+            <div class="scope-controls" role="group" aria-label="Audio visualizer controls">
+              <div class="mode-switch-group" role="group" aria-label="Visualizer mode">
+                <button
+                  type="button"
+                  class="hw-btn"
+                  data-viz-mode="wave"
+                  aria-pressed="false"
+                  data-i18n="audio.modes.wave"
+                >
+                  WAVE
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn is-active"
+                  data-viz-mode="spectrum"
+                  aria-pressed="true"
+                  data-i18n="audio.modes.spectrum"
+                >
+                  SPECTRUM
+                </button>
+                <button
+                  type="button"
+                  class="hw-btn"
+                  data-viz-mode="noise"
+                  aria-pressed="false"
+                  data-i18n="audio.modes.noise"
+                >
+                  NOISE
+                </button>
+              </div>
+
+              <button
+                type="button"
+                id="viz-toggle"
+                class="hw-btn hw-btn-toggle"
+                aria-pressed="false"
+              >
+                <svg
+                  id="viz-toggle-icon"
+                  class="icon-svg"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="square"
+                  aria-hidden="true"
+                >
+                  <path d="M5.5 3.5v9M10.5 3.5v9" />
+                </svg>
+                <span id="viz-toggle-label">PAUSE</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="producer-block">
+            <div class="producer-header">
+              <span class="producer-tag" data-i18n="audio.producerTag">
+                PRODUCER // UKG · RAPTOR HOUSE · EDM
+              </span>
+              <div class="artist-row">
+                <span class="mono-meta" data-i18n="audio.artistLabel">RELEASED AS</span>
+                <strong class="artist-name" data-i18n="audio.artistName">Ronet</strong>
+              </div>
+            </div>
+
+            <div class="music-links-wrap">
+              <span class="mono-meta" data-i18n="audio.listenLabel">LISTEN ON</span>
+              <ul id="music-links-list" class="music-links-list"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- SECTION 03: STUFF I'VE BEEN BUILDING (FULL WIDTH)               -->
+        <!-- =============================================================== -->
+        <section class="projects-section" aria-labelledby="projects-title">
+          <header class="section-banner">
+            <div class="section-banner-left">
+              <div class="card-kicker-group">
+                <span class="card-index" data-i18n="projects.index">03</span>
+                <span class="mono-kicker" data-i18n="projects.kicker">BUILDS // REPOSITORIES</span>
+              </div>
+              <h2 id="projects-title" class="section-title" data-i18n="projects.title">
+                Stuff I've Been Building
+              </h2>
+            </div>
+            <p class="section-subtitle" data-i18n="projects.subtitle">
+              Deterministic tools, homelab infrastructure, and civic side-projects.
+            </p>
+          </header>
+
+          <div id="projects-grid" class="projects-grid"></div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- CARD 04: INTERACTIVE CONSOLE (6 COLS)                           -->
+        <!-- =============================================================== -->
+        <section class="card card-console" aria-labelledby="console-title">
+          <header class="card-header">
+            <div class="card-kicker-group">
+              <span class="card-index" data-i18n="console.index">04</span>
+              <span class="mono-kicker" data-i18n="console.kicker">CONSOLE // INTERACTIVE</span>
+            </div>
+            <svg
+              class="icon-svg card-icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <path d="M3 4.5 6.5 8 3 11.5M8.5 11.5H13" />
+            </svg>
+          </header>
+
+          <h2 id="console-title" class="card-title" data-i18n="console.title">Interactive Console</h2>
+
+          <div class="terminal-frame">
+            <div
+              id="terminal-output"
+              class="terminal-output"
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions"
+              tabindex="0"
+            ></div>
+
+            <form id="terminal-form" class="terminal-input-row" autocomplete="off">
+              <label for="terminal-input" class="terminal-prompt" data-i18n="console.prompt">
+                guest@im.ronet.site:~$
+              </label>
+              <input
+                id="terminal-input"
+                class="terminal-input"
+                type="text"
+                name="command"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                placeholder="Type a command (try 'help' or 'beast')..."
+                aria-label="Interactive terminal command input"
+              />
+              <button type="submit" class="hw-btn terminal-run-btn" data-i18n="console.runButton">
+                RUN
+              </button>
+            </form>
+          </div>
+
+          <div class="quick-commands-wrap">
+            <span class="mono-meta" data-i18n="console.quickLabel">QUICK COMMANDS</span>
+            <div id="quick-commands" class="quick-commands" role="group" aria-label="Quick terminal commands"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- CARD 05: TOOLBOX (6 COLS)                                       -->
+        <!-- =============================================================== -->
+        <section class="card card-toolbox" aria-labelledby="toolbox-title">
+          <header class="card-header">
+            <div class="card-kicker-group">
+              <span class="card-index" data-i18n="toolbox.index">05</span>
+              <span class="mono-kicker" data-i18n="toolbox.kicker">SYSTEM // INVENTORY</span>
+            </div>
+            <svg
+              class="icon-svg card-icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <rect x="2" y="4.5" width="12" height="9" rx="1" />
+              <path d="M5.5 4.5V3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M2 8.5h12" />
+            </svg>
+          </header>
+
+          <h2 id="toolbox-title" class="card-title" data-i18n="toolbox.title">Toolbox</h2>
+          <p class="card-subtitle" data-i18n="toolbox.subtitle">
+            Daily drivers across code, homelab hardware, QA rigor, and sound design.
+          </p>
+
+          <div id="toolbox-groups" class="toolbox-groups"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- MINIMALIST FOOTER                                                   -->
+    <!-- =================================================================== -->
+    <footer class="site-footer" role="contentinfo">
+      <div class="footer-inner">
+        <nav class="footer-links" aria-label="External profiles and flagship repository">
+          <a
+            id="footer-github"
+            class="footer-link"
+            href="https://github.com/imronet"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>GitHub</span>
+            <svg
+              class="icon-svg"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <path d="M5 11 11 5M6 5h5v5" />
+            </svg>
+          </a>
+          <a
+            id="footer-linkedin"
+            class="footer-link"
+            href="https://linkedin.com/in/ronet"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>LinkedIn</span>
+            <svg
+              class="icon-svg"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <path d="M5 11 11 5M6 5h5v5" />
+            </svg>
+          </a>
+          <a
+            id="footer-cerberoni"
+            class="footer-link footer-link-accent"
+            href="https://github.com/imronet/cerberoni-oss"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>cerberoni-oss</span>
+            <svg
+              class="icon-svg"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <path d="M5 11 11 5M6 5h5v5" />
+            </svg>
+          </a>
+        </nav>
+
+        <div class="footer-meta">
+          <p class="footer-closing" data-i18n="footer.closing">
+            Built without frameworks. Tuned for low latency and clear signal.
+          </p>
+          <span class="footer-copyright tabular-nums" data-i18n="footer.copyright">
+            2026 Ronet // im.ronet.site
+          </span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
