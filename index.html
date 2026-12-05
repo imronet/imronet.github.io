@@ -35,6 +35,31 @@
             <span class="signal-dot" aria-hidden="true"></span>
             <span data-i18n="topbar.signal">SIGNAL // LIVE</span>
           </span>
+          <span id="now-playing-slot" class="now-playing-slot" hidden>
+            <span class="telemetry-divider" aria-hidden="true">/</span>
+            <a
+              id="now-playing-link"
+              class="now-playing-link"
+              href="https://open.spotify.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg
+                class="now-playing-eq"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="square"
+                aria-hidden="true"
+              >
+                <line class="eq-bar eq-bar-1" x1="2.25" y1="10.5" x2="2.25" y2="3.5" />
+                <line class="eq-bar eq-bar-2" x1="6" y1="10.5" x2="6" y2="1.5" />
+                <line class="eq-bar eq-bar-3" x1="9.75" y1="10.5" x2="9.75" y2="5" />
+              </svg>
+              <span id="now-playing-text" class="now-playing-text"></span>
+            </a>
+          </span>
           <span class="telemetry-divider" aria-hidden="true">/</span>
           <a class="telemetry-domain" href="#top" aria-label="im.ronet.site home">im.ronet.site</a>
         </div>
@@ -172,6 +197,7 @@
               <pre id="audio-visualizer" class="scope-canvas" aria-hidden="true"></pre>
               <div class="scope-telemetry-bar tabular-nums">
                 <span id="scope-mode-readout">MODE: SPECTRUM</span>
+                <span id="scope-source-readout" class="scope-source-readout">SRC: SIM</span>
                 <span id="scope-peak-readout">PEAK: -3.2 dBFS</span>
               </div>
             </div>
@@ -228,6 +254,117 @@
                 <span id="viz-toggle-label">PAUSE</span>
               </button>
             </div>
+          </div>
+
+          <div
+            id="audio-deck"
+            class="audio-deck"
+            role="region"
+            aria-label="Audio preview deck"
+          >
+            <div class="deck-top-row">
+              <span class="mono-meta deck-kicker" data-i18n="audio.deck.kicker">
+                PREVIEW DECK // 30S
+              </span>
+              <span id="deck-status-text" class="deck-status tabular-nums" aria-live="polite">
+                READY
+              </span>
+            </div>
+
+            <div class="deck-transport-row">
+              <div id="deck-controls" class="deck-controls" role="group" aria-label="Playback controls">
+                <button
+                  type="button"
+                  id="deck-prev-btn"
+                  class="hw-btn deck-icon-btn"
+                  aria-label="Previous track"
+                >
+                  <svg
+                    class="icon-svg"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="square"
+                    aria-hidden="true"
+                  >
+                    <path d="M3.5 3.5v9M12.5 4 6 8l6.5 4V4Z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  id="deck-play-btn"
+                  class="hw-btn deck-icon-btn deck-play-btn"
+                  aria-label="Play track preview"
+                  aria-pressed="false"
+                >
+                  <svg
+                    id="deck-play-icon"
+                    class="icon-svg"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="square"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 3.5 12.5 8 5 12.5v-9Z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  id="deck-next-btn"
+                  class="hw-btn deck-icon-btn"
+                  aria-label="Next track"
+                >
+                  <svg
+                    class="icon-svg"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="square"
+                    aria-hidden="true"
+                  >
+                    <path d="M12.5 3.5v9M3.5 4 10 8l-6.5 4V4Z" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="deck-track-meta">
+                <span id="deck-track-title" class="deck-track-title">
+                  Ronet — Night Bus Telemetry
+                </span>
+                <span id="deck-time-readout" class="deck-time tabular-nums">
+                  0:00 / 0:30
+                </span>
+              </div>
+            </div>
+
+            <div class="deck-progress-wrap">
+              <div
+                id="deck-progress-bar"
+                class="deck-progress-track"
+                role="slider"
+                tabindex="0"
+                aria-label="Seek preview position"
+                aria-valuemin="0"
+                aria-valuemax="30"
+                aria-valuenow="0"
+                aria-valuetext="0:00 / 0:30"
+              >
+                <div class="deck-progress-rail">
+                  <div id="deck-progress-fill" class="deck-progress-fill"></div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              id="deck-track-selector"
+              class="deck-track-selector"
+              role="group"
+              aria-label="Select preview track"
+            ></div>
           </div>
 
           <div class="producer-block">
