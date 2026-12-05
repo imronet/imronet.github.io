@@ -136,6 +136,27 @@
         </div>
       </section>
 
+      <!-- SIGNAL // FEED TICKER -->
+      <section
+        id="signal-ticker"
+        class="signal-ticker"
+        aria-label="Personal telemetry feed"
+      >
+        <div class="ticker-badge-wrap">
+          <span class="ticker-dot" aria-hidden="true"></span>
+          <span class="ticker-badge" data-i18n="ticker.badge">SIGNAL // FEED</span>
+        </div>
+        <div
+          id="ticker-viewport"
+          class="ticker-viewport"
+          tabindex="0"
+          role="region"
+          aria-label="Personal telemetry feed"
+        >
+          <div id="ticker-track" class="ticker-track"></div>
+        </div>
+      </section>
+
       <!-- MAIN BENTO GRID (12 COLS DESKTOP / 1 COL MOBILE) -->
       <div class="bento-grid">
         <!-- =============================================================== -->
@@ -164,6 +185,22 @@
           <div class="about-headline-row">
             <h2 id="about-title" class="card-title" data-i18n="about.title">About</h2>
             <span class="status-chip" data-i18n="about.statusTag">QA TESTER II @ ELECTRONIC ARTS</span>
+          </div>
+
+          <div class="subject-dossier" aria-labelledby="dossier-heading">
+            <div class="dossier-header">
+              <span
+                id="dossier-heading"
+                class="mono-kicker dossier-kicker"
+                data-i18n="about.dossierLabel"
+              >
+                SUBJECT // FILE
+              </span>
+              <span class="mono-meta tabular-nums dossier-code" data-i18n="about.dossierCode">
+                ID: RNT-28
+              </span>
+            </div>
+            <dl id="subject-dossier-grid" class="dossier-grid tabular-nums"></dl>
           </div>
 
           <div id="about-body" class="about-copy"></div>
@@ -499,6 +536,46 @@
 
           <div id="toolbox-groups" class="toolbox-groups"></div>
         </section>
+
+        <!-- =============================================================== -->
+        <!-- CARD 06: SIGNAL // DIRECTORY (FULL WIDTH)                       -->
+        <!-- =============================================================== -->
+        <section class="card card-directory" aria-labelledby="directory-title">
+          <header class="card-header">
+            <div class="card-kicker-group">
+              <span class="card-index" data-i18n="directory.index">06</span>
+              <span class="mono-kicker" data-i18n="directory.kicker">SIGNAL // DIRECTORY</span>
+            </div>
+            <svg
+              class="icon-svg card-icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <rect x="2" y="2" width="12" height="12" rx="1" />
+              <path d="M5.5 10.5 10.5 5.5M6.5 5.5h4v4" />
+            </svg>
+          </header>
+
+          <div class="directory-headline-row">
+            <div class="directory-headline-text">
+              <h2 id="directory-title" class="card-title" data-i18n="directory.title">
+                Links Directory
+              </h2>
+              <p class="card-subtitle" data-i18n="directory.subtitle">
+                Verified channels across code, audio releases, and live streams.
+              </p>
+            </div>
+            <span class="status-chip tabular-nums" data-i18n="directory.count">
+              09 CHANNELS
+            </span>
+          </div>
+
+          <div id="directory-grid" class="directory-grid"></div>
+        </section>
       </div>
     </main>
 
@@ -531,7 +608,7 @@
           <a
             id="footer-linkedin"
             class="footer-link"
-            href="https://linkedin.com/in/ronet"
+            href="https://www.linkedin.com/in/ronet/"
             target="_blank"
             rel="noopener noreferrer"
           >
