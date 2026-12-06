@@ -36,6 +36,7 @@ export const SITE_CONFIG = {
     twitch: "https://www.twitch.tv/soyronet",
     kick: "https://kick.com/ronet",
     cerberoni: "https://github.com/imronet/cerberoni-oss",
+    wthail: "https://github.com/imronet/wtHAIL",
     transmi: "https://github.com/imronet/TransMiTracker",
     libraryOrganizer: "https://github.com/imronet/library-organizer",
     emergencyHub: "https://github.com/imronet/emergency-hub-vzla",
@@ -227,6 +228,7 @@ export const SITE_CONFIG = {
       items: [
         { name: "Next.js 16" },
         { name: "React 19" },
+        { name: "Node.js" },
         { name: "Supabase" },
         { name: "Cloudflare Workers" },
         { name: "Docker" },
@@ -288,9 +290,23 @@ export const SITE_CONFIG = {
       ],
     },
     {
+      id: "wthail",
+      name: "wtHAIL",
+      index: "02",
+      featured: false,
+      badge: { en: "BOT", es: "BOT" },
+      url: "https://github.com/imronet/wtHAIL",
+      repoLabel: "imronet/wtHAIL",
+      summary: {
+        en: "Multi-user Discord bot (What The Hell Am I Listening To?) that reads Spotify via Discord Presence and drops AI-filtered artist controversies or stance checks in real time.",
+        es: "Bot comunitario de Discord (What The Hell Am I Listening To?) que lee Spotify vía Discord Presence y publica polémicas o posturas públicas de artistas filtradas con IA en tiempo real.",
+      },
+      stack: ["TypeScript", "Node.js", "discord.js", "Gemini API", "Docker"],
+    },
+    {
       id: "transmitracker",
       name: "TransMiTracker",
-      index: "02",
+      index: "03",
       featured: false,
       url: "https://github.com/imronet/TransMiTracker",
       repoLabel: "imronet/TransMiTracker",
@@ -303,7 +319,7 @@ export const SITE_CONFIG = {
     {
       id: "library-organizer",
       name: "library-organizer",
-      index: "03",
+      index: "04",
       featured: false,
       url: "https://github.com/imronet/library-organizer",
       repoLabel: "imronet/library-organizer",
@@ -316,7 +332,7 @@ export const SITE_CONFIG = {
     {
       id: "emergency-hub-vzla",
       name: "emergency-hub-vzla",
-      index: "04",
+      index: "05",
       featured: false,
       url: "https://github.com/imronet/emergency-hub-vzla",
       repoLabel: "imronet/emergency-hub-vzla",
@@ -325,6 +341,67 @@ export const SITE_CONFIG = {
         es: "Centro estatico ligero y sin peso muerto que centraliza contactos de emergencia verificados y campanas de ayuda para acceso rapido en conexiones lentas.",
       },
       stack: ["HTML", "CSS", "Static"],
+    },
+  ],
+
+  // --------------------------------------------------------------------------
+  // SERVICE // LOG (Curated Operational Timeline, 2017 -- NOW)
+  // --------------------------------------------------------------------------
+  serviceLog: [
+    {
+      id: "ea",
+      period: "2025 — NOW",
+      current: true,
+      company: "Electronic Arts (EA)",
+      role: "QA Tester II",
+      summary: {
+        en: "Functional, exploratory, and regression QA pipelines for The Sims 4 across multi-platform environments, paired with Python automation scripts and AI-assisted asset validation.",
+        es: "Pipelines de QA funcional, exploratorio y regresión para The Sims 4 en entornos multiplataforma, combinados con scripts de automatización en Python y validación de assets asistida por IA.",
+      },
+    },
+    {
+      id: "sutherland",
+      period: "2022 — 2025",
+      current: false,
+      company: "Sutherland",
+      role: "Virtual QA & Fraud Ops",
+      summary: {
+        en: "Financial fraud prevention and identity verification for US-based operations, KPI auditing frameworks, and automated internal escalation workflows.",
+        es: "Prevención de fraude financiero y verificación de identidad para operaciones en EE. UU., auditoría de KPIs y automatización de flujos internos de escalamiento.",
+      },
+    },
+    {
+      id: "teleperformance",
+      period: "2020 — 2022",
+      current: false,
+      company: "Teleperformance",
+      role: "Content Developer & Trainer",
+      summary: {
+        en: "Instructional design, Trust & Safety compliance frameworks, and operational support for global trainers on a short-form video platform.",
+        es: "Diseño instruccional, frameworks de cumplimiento (Trust & Safety) y soporte operativo a trainers globales en una plataforma de video corto.",
+      },
+    },
+    {
+      id: "cicomarg",
+      period: "2019 — 2020",
+      current: false,
+      company: "CICOMARG S.A.S.",
+      role: "Network Engineer",
+      summary: {
+        en: "Corporate network administration (Windows Server), VoIP telephony (Elastix), Google Cloud workspace ops, and hardware maintenance.",
+        es: "Administración de red corporativa (Windows Server), telefonía VoIP (Elastix), gestión de Google Cloud y mantenimiento de hardware.",
+      },
+    },
+    {
+      id: "vit-fm",
+      period: "2017 — 2018",
+      current: false,
+      company: "VIT & FM Broadcast (VE)",
+      role: "Web Dev & Radio Producer",
+      summary: {
+        en: 'Internal web tooling across Windows/Linux networks at VIT, live master console ops (91.7 FM), and production/hosting of the daily radio show "Ro.NET" on 100.9 FM.',
+        es: 'Desarrollo web interno en redes Windows/Linux (VIT), operación de consola máster en vivo (91.7 FM) y producción/conducción del programa diario "Ro.NET" en 100.9 FM.',
+      },
     },
   ],
 
@@ -367,6 +444,7 @@ export const SITE_CONFIG = {
           "REZONING INDUSTRIAL TO HIGH-DENSITY",
           "MOTHERLODE NOT FOUND IN PRODUCTION",
           "SKRILLEX IS THE BLUEPRINT",
+          'FM 100.9 "Ro.NET" (2017)',
           "CAT-APPROVED WORKSTATION",
           "7.5W PENTIUM RUNNING HALF MY DIGITAL LIFE",
         ],
@@ -378,6 +456,7 @@ export const SITE_CONFIG = {
         statusTag: "QA TESTER II @ ELECTRONIC ARTS",
         dossierLabel: "SUBJECT // FILE",
         dossierCode: "ID: RNT-28",
+        dossierLang: "LANG :: ES // EN C1-C2",
         dossier: [
           { key: "AGE", value: "28" },
           { key: "PRON", value: "he/him" },
@@ -451,8 +530,17 @@ export const SITE_CONFIG = {
         subtitle: "Deterministic tools, homelab infrastructure, and civic side-projects.",
         viewRepo: "Inspect source",
       },
-      console: {
+      serviceLog: {
         index: "04",
+        kicker: "SERVICE // LOG",
+        title: "Service Log",
+        subtitle: "Curated operational timeline across QA, fraud ops, training, networking, and broadcast.",
+        rangeBadge: "2017 — NOW",
+        listAria: "Curated career service log",
+        currentAria: "Active role",
+      },
+      console: {
+        index: "05",
         kicker: "CONSOLE // INTERACTIVE",
         title: "Interactive Console",
         prompt: "guest@im.ronet.site:~$",
@@ -472,6 +560,7 @@ export const SITE_CONFIG = {
             "  whoami    -- Operator dossier & current coordinates",
             "  beast     -- Inspect the 7.5W homelab server lore",
             "  projects  -- List featured repositories",
+            "  log       -- Curated service log (2017 -- NOW)",
             "  music     -- Electronic music project, Skrillex blueprint & streams",
             "  stack     -- Core languages, infra & QA tools",
             "  links     -- Official directory (9 verified URLs)",
@@ -498,12 +587,22 @@ export const SITE_CONFIG = {
             "FEATURED BUILDS:",
             "  [FLAGSHIP] cerberoni-oss      -> github.com/imronet/cerberoni-oss",
             "             Homelab OS & double-entry finance engine (306 tests)",
+            "  [BOT]      wtHAIL             -> github.com/imronet/wtHAIL",
+            "             Discord bot: Spotify Presence + AI-filtered artist checks",
             "  [CIVIC]    TransMiTracker     -> github.com/imronet/TransMiTracker",
             "             Bogota public transit telemetry & inspection (Python)",
             "  [CLI]      library-organizer  -> github.com/imronet/library-organizer",
             "             Deterministic music library sorter (Python)",
             "  [STATIC]   emergency-hub-vzla -> github.com/imronet/emergency-hub-vzla",
             "             Lightweight verified emergency contacts & aid hub",
+          ],
+          log: [
+            "SERVICE // LOG [2017 -- NOW]:",
+            "  [2025-NOW] Electronic Arts (EA)    :: QA Tester II (The Sims 4, Python & AI QA)",
+            "  [2022-25]  Sutherland              :: Virtual QA & Fraud Ops (US Ops, KPIs)",
+            "  [2020-22]  Teleperformance         :: Content Developer & Trainer (Trust & Safety)",
+            "  [2019-20]  CICOMARG S.A.S.         :: Network Engineer (Win Server, Elastix VoIP, GCP)",
+            "  [2017-18]  VIT & FM Broadcast (VE) :: Web Dev & Radio Producer (91.7 / 100.9 FM)",
           ],
           music: [
             "ARTIST     :: Ronet",
@@ -517,7 +616,7 @@ export const SITE_CONFIG = {
           ],
           stack: [
             "LANGUAGES :: TypeScript, Python, PostgreSQL 17, Bash, Rust [learning]",
-            "INFRA     :: Next.js 16, React 19, Supabase, Cloudflare Workers, Docker, Ubuntu, Tailscale",
+            "INFRA     :: Next.js 16, React 19, Node.js, Supabase, Cloudflare Workers, Docker, Ubuntu, Tailscale",
             "QA & LAB  :: ISTQB Risk-Based Testing, PGlite, Blender Scripting, Git, Ableton Live, Debian WSL",
           ],
           links: [
@@ -574,16 +673,22 @@ export const SITE_CONFIG = {
             "BASE   :: Bogota, Colombia (2,640m // UTC-05)",
             "SIGNAL :: Caribbean rhythm calibrated for Andean altitude.",
           ],
+          radio: [
+            '> TUNING 100.9 FM... SIGNAL LOCKED: "Ro.NET" LIVE 13:00-14:00 // PUNTO FIJO. MASTER CONSOLE ONLINE.',
+          ],
+          wthail: [
+            "> [wtHAIL] Scanning current artist via Discord Presence... verdict: clean, congrats!",
+          ],
         },
       },
       toolbox: {
-        index: "05",
+        index: "06",
         kicker: "SYSTEM // INVENTORY",
         title: "Toolbox",
         subtitle: "Daily drivers across code, homelab hardware, QA rigor, and sound design.",
       },
       directory: {
-        index: "06",
+        index: "07",
         kicker: "SIGNAL // DIRECTORY",
         title: "Links Directory",
         subtitle: "Verified channels across code, audio releases, and live streams.",
@@ -633,6 +738,7 @@ export const SITE_CONFIG = {
           "REZONIFICANDO INDUSTRIAL A ALTA DENSIDAD",
           "MOTHERLODE NO ENCONTRADO EN PRODUCCION",
           "SKRILLEX ES EL PLANO MAESTRO",
+          'FM 100.9 "Ro.NET" (2017)',
           "ESTACION APROBADA POR GATOS",
           "UN PENTIUM DE 7.5W CORRIENDO MEDIA VIDA DIGITAL",
         ],
@@ -644,6 +750,7 @@ export const SITE_CONFIG = {
         statusTag: "QA TESTER II @ ELECTRONIC ARTS",
         dossierLabel: "SUJETO // FICHA",
         dossierCode: "ID: RNT-28",
+        dossierLang: "LANG :: ES // EN C1-C2",
         dossier: [
           { key: "EDAD", value: "28" },
           { key: "PRON", value: "he/him" },
@@ -717,8 +824,17 @@ export const SITE_CONFIG = {
         subtitle: "Herramientas deterministas, infraestructura homelab y proyectos civicos.",
         viewRepo: "Ver codigo",
       },
-      console: {
+      serviceLog: {
         index: "04",
+        kicker: "SERVICE // LOG",
+        title: "Registro de Servicio",
+        subtitle: "Cronología operativa curada en QA, fraude, formación, redes y radio.",
+        rangeBadge: "2017 — NOW",
+        listAria: "Registro operativo de experiencia curada",
+        currentAria: "Rol activo",
+      },
+      console: {
+        index: "05",
         kicker: "CONSOLA // INTERACTIVA",
         title: "Consola Interactiva",
         prompt: "guest@im.ronet.site:~$",
@@ -738,6 +854,7 @@ export const SITE_CONFIG = {
             "  whoami    -- Ficha del operador y coordenadas actuales",
             "  beast     -- Inspecciona el lore del servidor homelab de 7.5W",
             "  projects  -- Lista de repositorios destacados",
+            "  log       -- Registro de servicio curado (2017 -- NOW)",
             "  music     -- Proyecto musical, referente Skrillex y plataformas",
             "  stack     -- Lenguajes, infraestructura y herramientas QA",
             "  links     -- Directorio oficial (9 enlaces verificados)",
@@ -764,12 +881,22 @@ export const SITE_CONFIG = {
             "PROYECTOS DESTACADOS:",
             "  [INSIGNIA] cerberoni-oss      -> github.com/imronet/cerberoni-oss",
             "             Homelab OS y motor financiero de partida doble (306 tests)",
+            "  [BOT]      wtHAIL             -> github.com/imronet/wtHAIL",
+            "             Bot de Discord: Spotify Presence + consulta de artistas con IA",
             "  [CIVICO]   TransMiTracker     -> github.com/imronet/TransMiTracker",
             "             Telemetria e inspeccion de transporte publico en Bogota (Python)",
             "  [CLI]      library-organizer  -> github.com/imronet/library-organizer",
             "             Organizador determinista de bibliotecas musicales (Python)",
             "  [ESTATICO] emergency-hub-vzla -> github.com/imronet/emergency-hub-vzla",
             "             Hub ligero de contactos de emergencia y campanas verificadas",
+          ],
+          log: [
+            "SERVICE // LOG [2017 -- NOW]:",
+            "  [2025-NOW] Electronic Arts (EA)    :: QA Tester II (The Sims 4, Python e IA QA)",
+            "  [2022-25]  Sutherland              :: Virtual QA & Fraud Ops (EE. UU., KPIs)",
+            "  [2020-22]  Teleperformance         :: Content Developer & Trainer (Trust & Safety)",
+            "  [2019-20]  CICOMARG S.A.S.         :: Network Engineer (Win Server, Elastix VoIP, GCP)",
+            "  [2017-18]  VIT & FM Broadcast (VE) :: Web Dev & Radio Producer (91.7 / 100.9 FM)",
           ],
           music: [
             "ARTISTA    :: Ronet",
@@ -783,7 +910,7 @@ export const SITE_CONFIG = {
           ],
           stack: [
             "LENGUAJES :: TypeScript, Python, PostgreSQL 17, Bash, Rust [aprendiendo]",
-            "INFRA     :: Next.js 16, React 19, Supabase, Cloudflare Workers, Docker, Ubuntu, Tailscale",
+            "INFRA     :: Next.js 16, React 19, Node.js, Supabase, Cloudflare Workers, Docker, Ubuntu, Tailscale",
             "QA Y LAB  :: ISTQB Risk-Based Testing, PGlite, Blender Scripting, Git, Ableton Live, Debian WSL",
           ],
           links: [
@@ -840,16 +967,22 @@ export const SITE_CONFIG = {
             "BASE   :: Bogota, Colombia (2,640m // UTC-05)",
             "SENAL  :: Ritmo caribeno calibrado a la altura andina.",
           ],
+          radio: [
+            '> TUNING 100.9 FM... SIGNAL LOCKED: "Ro.NET" LIVE 13:00-14:00 // PUNTO FIJO. MASTER CONSOLE ONLINE.',
+          ],
+          wthail: [
+            "> [wtHAIL] Scanning current artist via Discord Presence... verdict: clean, congrats!",
+          ],
         },
       },
       toolbox: {
-        index: "05",
+        index: "06",
         kicker: "SISTEMA // INVENTARIO",
         title: "Caja de Herramientas",
         subtitle: "Herramientas de uso diario en codigo, homelab, rigor de QA y diseno sonoro.",
       },
       directory: {
-        index: "06",
+        index: "07",
         kicker: "SENAL // DIRECTORIO",
         title: "Directorio de Enlaces",
         subtitle: "Canales verificados de codigo, lanzamientos musicales y directos.",

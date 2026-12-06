@@ -778,6 +778,13 @@ dt {
   gap: 14px;
 }
 
+.card-service-log {
+  grid-column: span 12;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .card-console {
   grid-column: span 6;
   background-color: var(--surface-elevated);
@@ -900,6 +907,24 @@ dt {
   border-bottom-color: var(--accent-signal);
 }
 
+.dossier-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 11px;
+  background-color: var(--surface-elevated);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.dossier-lang {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  color: var(--text-secondary);
+}
+
 .about-copy {
   display: flex;
   flex-direction: column;
@@ -1006,8 +1031,12 @@ dt {
 }
 
 .scope-canvas {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   font-family: var(--font-mono);
-  font-size: clamp(0.62rem, 2.9cqi, 0.88rem);
+  font-size: clamp(0.72rem, 1.15vw, 0.84rem);
   line-height: 1.28;
   color: var(--accent-signal);
   white-space: pre;
@@ -1446,6 +1475,10 @@ dt {
   grid-column: span 4;
 }
 
+.project-card.is-third {
+  grid-column: span 4;
+}
+
 .project-card.is-half {
   grid-column: span 6;
 }
@@ -1483,6 +1516,21 @@ dt {
   color: var(--accent-signal);
   background-color: var(--accent-signal-dim);
   border: 1px solid rgba(255, 90, 58, 0.48);
+  border-radius: var(--radius-sm);
+}
+
+.project-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+  background-color: var(--surface-tag);
+  border: 1px solid var(--border-hover);
   border-radius: var(--radius-sm);
 }
 
@@ -1581,7 +1629,134 @@ dt {
 }
 
 /* ============================================================================
-   CARD 04: INTERACTIVE CONSOLE
+   SECTION 04: SERVICE // LOG (CURATED TELEMETRY TIMELINE)
+   ============================================================================ */
+
+.card-service-log .card-header {
+  margin-bottom: 0;
+}
+
+.service-log-headline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+
+.service-log-headline-text {
+  min-width: 0;
+}
+
+.service-log-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-primary);
+  overflow: hidden;
+}
+
+.service-log-row {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  gap: 8px 20px;
+  align-items: baseline;
+  padding: 13px 16px;
+  background-color: var(--surface-primary);
+  border-top: 1px solid var(--border-subtle);
+  transition: background-color 150ms ease;
+}
+
+.service-log-row:first-child {
+  border-top: none;
+}
+
+.service-log-row:hover {
+  background-color: var(--surface-elevated);
+}
+
+.service-log-row.is-current {
+  background-color: var(--surface-elevated);
+}
+
+.service-log-period-col {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.service-log-row.is-current .service-log-period-col {
+  color: var(--text-primary);
+}
+
+.service-log-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background-color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.service-log-row.is-current .service-log-indicator {
+  background-color: var(--accent-signal);
+  box-shadow: 0 0 8px rgba(255, 90, 58, 0.55);
+}
+
+.service-log-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.service-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+}
+
+.service-log-company {
+  font-size: 0.94rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.service-log-sep {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--border-hover);
+  user-select: none;
+}
+
+.service-log-role {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.service-log-row.is-current .service-log-role {
+  color: var(--text-primary);
+}
+
+.service-log-desc {
+  font-size: 0.87rem;
+  line-height: 1.55;
+  color: rgba(237, 233, 221, 0.78);
+}
+
+/* ============================================================================
+   CARD 05: INTERACTIVE CONSOLE
    ============================================================================ */
 
 .terminal-frame {
@@ -1998,6 +2173,7 @@ dt {
 @media (max-width: 1024px) {
   .card-about,
   .card-audio,
+  .card-service-log,
   .card-console,
   .card-toolbox,
   .card-directory {
@@ -2008,17 +2184,13 @@ dt {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .project-card.is-featured,
   .project-card.is-sidekick,
+  .project-card.is-third,
   .project-card.is-half {
     grid-column: span 6;
   }
 
   .project-card.is-featured {
-    grid-column: span 12;
-  }
-
-  .project-card.is-sidekick {
     grid-column: span 12;
   }
 }
@@ -2038,8 +2210,24 @@ dt {
 @media (max-width: 720px) {
   .project-card.is-featured,
   .project-card.is-sidekick,
+  .project-card.is-third,
   .project-card.is-half {
     grid-column: span 12;
+  }
+
+  .service-log-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 12px 13px;
+  }
+
+  .service-log-meta {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .service-log-sep {
+    display: none;
   }
 
   .music-links-list {

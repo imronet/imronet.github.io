@@ -17,6 +17,7 @@ const QUICK_COMMAND_ORDER = [
   "whoami",
   "beast",
   "projects",
+  "log",
   "music",
   "stack",
   "links",
@@ -29,6 +30,9 @@ const COMMAND_ALIASES = {
   nfsmw: "blacklist",
   m3gtr: "blacklist",
   bass: "skrillex",
+  career: "log",
+  "100.9": "radio",
+  funa: "wthail",
 };
 
 const EASTER_ACCENT_PREFIXES = [
@@ -40,6 +44,8 @@ const EASTER_ACCENT_PREFIXES = [
   "[MBTI",
   "[TELEMETRY",
   "[TELEMETRIA",
+  "> TUNING",
+  "> [wtHAIL]",
 ];
 
 const state = {
@@ -534,7 +540,7 @@ function renderProjects(lang) {
     card.target = "_blank";
     card.rel = "noopener noreferrer";
 
-    let layoutClass = "is-half";
+    let layoutClass = "is-third";
     if (project.featured) {
       layoutClass = "is-featured";
     } else if (idx === 1) {
@@ -542,7 +548,7 @@ function renderProjects(lang) {
     }
     card.className = `project-card ${layoutClass}`;
 
-    // Top row: index + flagship badge + arrow
+    // Top row: index + flagship/secondary badge + arrow
     const top = document.createElement("div");
     top.className = "project-top";
 
@@ -556,7 +562,7 @@ function renderProjects(lang) {
 
     if (project.badge && project.badge[lang]) {
       const badge = document.createElement("span");
-      badge.className = "flagship-badge";
+      badge.className = project.featured ? "flagship-badge" : "project-badge";
       badge.textContent = project.badge[lang];
       metaLeft.appendChild(badge);
     }
@@ -616,6 +622,67 @@ function renderProjects(lang) {
     card.appendChild(footer);
 
     grid.appendChild(card);
+  });
+}
+
+function renderServiceLog(lang) {
+  const list = document.getElementById("service-log-list");
+  if (!list || !Array.isArray(SITE_CONFIG.serviceLog)) return;
+
+  const logDict = SITE_CONFIG.i18n[lang].serviceLog;
+  if (logDict?.listAria) {
+    list.setAttribute("aria-label", logDict.listAria);
+  }
+
+  list.replaceChildren();
+  SITE_CONFIG.serviceLog.forEach((entry) => {
+    const row = document.createElement("li");
+    row.className = entry.current ? "service-log-row is-current" : "service-log-row";
+
+    const periodCol = document.createElement("div");
+    periodCol.className = "service-log-period-col tabular-nums";
+
+    const indicator = document.createElement("span");
+    indicator.className = "service-log-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+
+    const periodText = document.createElement("span");
+    periodText.className = "service-log-period";
+    periodText.textContent = entry.period;
+    if (entry.current && logDict?.currentAria) {
+      periodText.setAttribute("aria-label", `${entry.period} (${logDict.currentAria})`);
+    }
+
+    periodCol.append(indicator, periodText);
+
+    const body = document.createElement("div");
+    body.className = "service-log-body";
+
+    const meta = document.createElement("div");
+    meta.className = "service-log-meta";
+
+    const company = document.createElement("span");
+    company.className = "service-log-company";
+    company.textContent = entry.company;
+
+    const sep = document.createElement("span");
+    sep.className = "service-log-sep";
+    sep.setAttribute("aria-hidden", "true");
+    sep.textContent = "//";
+
+    const role = document.createElement("span");
+    role.className = "service-log-role";
+    role.textContent = entry.role;
+
+    meta.append(company, sep, role);
+
+    const desc = document.createElement("p");
+    desc.className = "service-log-desc";
+    desc.textContent = entry.summary[lang];
+
+    body.append(meta, desc);
+    row.append(periodCol, body);
+    list.appendChild(row);
   });
 }
 
@@ -728,11 +795,16 @@ function renderFooterLinks() {
    SIGNAL // AUDIO ASCII OSCILLOSCOPE, WEB AUDIO ANALYSER & PREVIEW DECK
    ============================================================================ */
 
-const SCOPE_COLS = 34;
+const SCOPE_DEFAULT_COLS = 34;
+const SCOPE_MIN_COLS = 16;
+const SCOPE_MAX_COLS = 240;
 const SCOPE_ROWS = 7;
 const BAR_CHARS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 const NOISE_CHARS = [" ", ".", ":", "-", "=", "+", "*", "#", "%"];
 const PREVIEW_DEFAULT_DURATION = 30;
+
+let scopeCols = SCOPE_DEFAULT_COLS;
+let scopeResizeObserver = null;
 
 const audioEngine = {
   el: null,
@@ -745,11 +817,91 @@ const audioEngine = {
   fallbackTriedTrackId: null,
   previewUrls: new Map(),
   isPlaying: false,
-  lastBands: new Float32Array(SCOPE_COLS),
-  lastWave: new Float32Array(SCOPE_COLS),
+  lastBands: new Float32Array(SCOPE_DEFAULT_COLS),
+  lastWave: new Float32Array(SCOPE_DEFAULT_COLS),
   lastRms: 0,
   lastDb: -32,
 };
+
+function resizeScopeBuffers(nextCols) {
+  const prevBands = audioEngine.lastBands;
+  const prevWave = audioEngine.lastWave;
+  const nextBands = new Float32Array(nextCols);
+  const nextWave = new Float32Array(nextCols);
+
+  if (prevBands.length > 0 && nextCols > 0) {
+    const scale = prevBands.length / nextCols;
+    for (let x = 0; x < nextCols; x += 1) {
+      const srcIdx = Math.min(prevBands.length - 1, Math.floor(x * scale));
+      nextBands[x] = prevBands[srcIdx];
+      nextWave[x] = prevWave[srcIdx];
+    }
+  }
+
+  audioEngine.lastBands = nextBands;
+  audioEngine.lastWave = nextWave;
+}
+
+function measureScopeCharWidth(canvas) {
+  const parent = canvas.parentElement || document.body;
+  if (!parent) return 0;
+
+  const cs = window.getComputedStyle(canvas);
+  const probe = document.createElement("span");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.position = "absolute";
+  probe.style.top = "0";
+  probe.style.left = "0";
+  probe.style.visibility = "hidden";
+  probe.style.pointerEvents = "none";
+  probe.style.whiteSpace = "pre";
+  probe.style.padding = "0";
+  probe.style.margin = "0";
+  probe.style.border = "0";
+  probe.style.fontFamily = cs.fontFamily;
+  probe.style.fontSize = cs.fontSize;
+  probe.style.fontWeight = cs.fontWeight;
+  probe.style.fontStyle = cs.fontStyle;
+  probe.style.letterSpacing = cs.letterSpacing;
+  probe.style.fontVariantNumeric = cs.fontVariantNumeric;
+
+  const sampleLen = 40;
+  parent.appendChild(probe);
+
+  probe.textContent = "M".repeat(sampleLen);
+  const widthAscii = probe.getBoundingClientRect().width / sampleLen;
+
+  probe.textContent = "█".repeat(sampleLen);
+  const widthBlock = probe.getBoundingClientRect().width / sampleLen;
+
+  parent.removeChild(probe);
+  return Math.max(widthAscii, widthBlock);
+}
+
+function updateScopeColumns(forceRender = false) {
+  const canvas = document.getElementById("audio-visualizer");
+  if (!canvas) return;
+
+  const cs = window.getComputedStyle(canvas);
+  const padLeft = parseFloat(cs.paddingLeft) || 0;
+  const padRight = parseFloat(cs.paddingRight) || 0;
+  const innerWidth = canvas.clientWidth - padLeft - padRight;
+  if (innerWidth <= 0) return;
+
+  const charWidth = measureScopeCharWidth(canvas);
+  if (!Number.isFinite(charWidth) || charWidth <= 0) return;
+
+  const rawCols = Math.floor((innerWidth - 1) / charWidth);
+  const nextCols = Math.max(SCOPE_MIN_COLS, Math.min(SCOPE_MAX_COLS, rawCols));
+
+  if (nextCols !== scopeCols) {
+    scopeCols = nextCols;
+    resizeScopeBuffers(scopeCols);
+    renderAudioFrame();
+  } else if (forceRender) {
+    renderAudioFrame();
+  }
+}
 
 function isValidPreviewUrl(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl) return false;
@@ -989,15 +1141,17 @@ function ensureAudioGraph() {
 }
 
 function extractAudioBands(freqData, sampleRate, fftSize, outBands) {
+  const cols = outBands.length;
+  const denom = Math.max(1, cols - 1);
   const binCount = freqData.length;
   const binHz = sampleRate / fftSize;
   const minHz = 42;
   const maxHz = Math.min(15000, sampleRate * 0.45);
   const ratio = maxHz / minHz;
 
-  for (let x = 0; x < SCOPE_COLS; x += 1) {
-    const fStart = minHz * Math.pow(ratio, x / SCOPE_COLS);
-    const fEnd = minHz * Math.pow(ratio, (x + 1) / SCOPE_COLS);
+  for (let x = 0; x < cols; x += 1) {
+    const fStart = minHz * Math.pow(ratio, x / cols);
+    const fEnd = minHz * Math.pow(ratio, (x + 1) / cols);
 
     const binStart = Math.max(1, Math.min(binCount - 1, Math.floor(fStart / binHz)));
     const binEnd = Math.max(binStart, Math.min(binCount - 1, Math.ceil(fEnd / binHz)));
@@ -1013,7 +1167,7 @@ function extractAudioBands(freqData, sampleRate, fftSize, outBands) {
     }
 
     const avg = count > 0 ? sum / count : 0;
-    const normX = x / (SCOPE_COLS - 1);
+    const normX = x / denom;
     // Slight high-shelf tilt so upper harmonics stay articulate across the width
     const tilt = 0.88 + 0.36 * normX;
     const combined = (avg * 0.65 + maxVal * 0.35) * tilt;
@@ -1022,6 +1176,7 @@ function extractAudioBands(freqData, sampleRate, fftSize, outBands) {
 }
 
 function extractAudioWaveAndRms(timeData, outWave) {
+  const cols = outWave.length;
   const len = timeData.length;
   let sumSq = 0;
   for (let i = 0; i < len; i += 1) {
@@ -1041,8 +1196,8 @@ function extractAudioWaveAndRms(timeData, outWave) {
   }
 
   const windowSpan = Math.min(340, len - trigger - 1);
-  const step = Math.max(1, windowSpan / SCOPE_COLS);
-  for (let x = 0; x < SCOPE_COLS; x += 1) {
+  const step = Math.max(1, windowSpan / Math.max(1, cols));
+  for (let x = 0; x < cols; x += 1) {
     const idx = Math.min(len - 1, Math.floor(trigger + x * step));
     const centered = ((timeData[idx] - 128) / 128) * 1.45;
     outWave[x] = Math.max(-1, Math.min(1, centered));
@@ -1052,6 +1207,10 @@ function extractAudioWaveAndRms(timeData, outWave) {
 }
 
 function sampleLiveAudioFrame() {
+  if (audioEngine.lastBands.length !== scopeCols) {
+    resizeScopeBuffers(scopeCols);
+  }
+
   const isLive = Boolean(
     audioEngine.isPlaying &&
       audioEngine.analyser &&
@@ -1079,7 +1238,7 @@ function sampleLiveAudioFrame() {
     state.audioBlend = Math.min(1, state.audioBlend + 0.18);
   } else if (state.audioBlend > 0) {
     state.audioBlend = Math.max(0, state.audioBlend - 0.08);
-    for (let x = 0; x < SCOPE_COLS; x += 1) {
+    for (let x = 0; x < scopeCols; x += 1) {
       audioEngine.lastBands[x] *= 0.86;
       audioEngine.lastWave[x] *= 0.86;
     }
@@ -1088,31 +1247,33 @@ function sampleLiveAudioFrame() {
 }
 
 function buildSpectrumFrame(t, blend) {
-  const bands = new Array(SCOPE_COLS);
+  const cols = scopeCols;
+  const denom = Math.max(1, cols - 1);
+  const bands = new Array(cols);
   let peak = 0;
 
   // Gentle 132 BPM UKG/EDM pulse envelope
   const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 2.2), 3);
 
-  for (let x = 0; x < SCOPE_COLS; x += 1) {
-    const normX = x / (SCOPE_COLS - 1);
+  for (let x = 0; x < cols; x += 1) {
+    const normX = x / denom;
+    const phaseX = normX * 34;
     const subWeight = Math.exp(-Math.pow((normX - 0.14) / 0.18, 2)) * (0.48 + 0.48 * beat);
     const midWeight =
       Math.exp(-Math.pow((normX - 0.5) / 0.26, 2)) *
-      (0.32 + 0.36 * Math.sin(t * 1.7 + x * 0.45));
+      (0.32 + 0.36 * Math.sin(t * 1.7 + phaseX * 0.45));
     const highWeight =
       Math.exp(-Math.pow((normX - 0.84) / 0.22, 2)) *
-      (0.18 + 0.25 * Math.cos(t * 3.1 - x * 0.7));
-    const ripple = 0.08 * Math.sin(t * 4.3 + x * 1.15);
+      (0.18 + 0.25 * Math.cos(t * 3.1 - phaseX * 0.7));
+    const ripple = 0.08 * Math.sin(t * 4.3 + phaseX * 1.15);
 
     const simLevel = Math.max(
       0.05,
       Math.min(1, subWeight + midWeight + highWeight + ripple)
     );
+    const liveLevel = x < audioEngine.lastBands.length ? audioEngine.lastBands[x] : 0;
     const level =
-      blend > 0
-        ? simLevel * (1 - blend) + audioEngine.lastBands[x] * blend
-        : simLevel;
+      blend > 0 ? simLevel * (1 - blend) + liveLevel * blend : simLevel;
 
     bands[x] = level;
     if (level > peak) peak = level;
@@ -1121,7 +1282,7 @@ function buildSpectrumFrame(t, blend) {
   const rows = [];
   for (let row = SCOPE_ROWS - 1; row >= 0; row -= 1) {
     let line = "";
-    for (let x = 0; x < SCOPE_COLS; x += 1) {
+    for (let x = 0; x < cols; x += 1) {
       const scaled = bands[x] * SCOPE_ROWS - row;
       if (scaled >= 1) {
         line += "█";
@@ -1139,21 +1300,23 @@ function buildSpectrumFrame(t, blend) {
 }
 
 function buildWaveFrame(t, blend) {
+  const cols = scopeCols;
   const midRow = Math.floor(SCOPE_ROWS / 2);
   const grid = Array.from({ length: SCOPE_ROWS }, (_, r) =>
-    Array.from({ length: SCOPE_COLS }, () => (r === midRow ? "·" : " "))
+    Array.from({ length: cols }, () => (r === midRow ? "·" : " "))
   );
   let peak = 0;
   let prevSample = 0;
 
-  for (let x = 0; x < SCOPE_COLS; x += 1) {
-    const nx = x / SCOPE_COLS;
+  for (let x = 0; x < cols; x += 1) {
+    const nx = x / cols;
     const carrier = Math.sin(nx * Math.PI * 4 + t * 2.4);
     const harmonic = 0.42 * Math.sin(nx * Math.PI * 9 - t * 3.7);
     const mod = 0.72 + 0.28 * Math.sin(t * 1.1);
     const simVal = ((carrier + harmonic) / 1.42) * mod; // -1..1
+    const liveSample = x < audioEngine.lastWave.length ? audioEngine.lastWave[x] : 0;
     const val =
-      blend > 0 ? simVal * (1 - blend) + audioEngine.lastWave[x] * blend : simVal;
+      blend > 0 ? simVal * (1 - blend) + liveSample * blend : simVal;
 
     peak = Math.max(peak, Math.abs(val));
 
@@ -1176,6 +1339,7 @@ function buildWaveFrame(t, blend) {
 }
 
 function buildNoiseFrame(t, blend) {
+  const cols = scopeCols;
   const rows = [];
   let peak = 0;
 
@@ -1185,15 +1349,16 @@ function buildNoiseFrame(t, blend) {
 
   for (let y = 0; y < SCOPE_ROWS; y += 1) {
     let line = "";
-    for (let x = 0; x < SCOPE_COLS; x += 1) {
+    for (let x = 0; x < cols; x += 1) {
+      const sx = (x / cols) * 34;
       const wave =
         0.5 +
         0.5 *
           Math.sin(
-            x * 0.37 +
+            sx * 0.37 +
               y * 0.91 +
               t * 2.1 +
-              Math.cos(x * 0.19 - t * 1.4) * 2.2
+              Math.cos(sx * 0.19 - t * 1.4) * 2.2
           );
       const grain =
         Math.abs(
@@ -1367,8 +1532,27 @@ function initAudioVisualizer() {
     }
   });
 
+  const canvas = document.getElementById("audio-visualizer");
+  if (canvas) {
+    if (typeof window.ResizeObserver === "function") {
+      if (scopeResizeObserver) {
+        scopeResizeObserver.disconnect();
+      }
+      scopeResizeObserver = new window.ResizeObserver(() => {
+        updateScopeColumns(false);
+      });
+      scopeResizeObserver.observe(canvas);
+    } else {
+      window.addEventListener("resize", () => updateScopeColumns(false));
+    }
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => updateScopeColumns(false));
+  }
+
   updateAudioControlsUI();
-  renderAudioFrame();
+  updateScopeColumns(true);
   if (state.vizRunning) {
     startVisualizer();
   }
@@ -1929,6 +2113,7 @@ function applyLanguage(lang) {
   renderTicker(lang);
   renderAbout(lang);
   renderProjects(lang);
+  renderServiceLog(lang);
   renderToolbox(lang);
   renderDirectory(lang);
   renderNowPlaying();
