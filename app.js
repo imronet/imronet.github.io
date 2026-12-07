@@ -535,10 +535,13 @@ function renderProjects(lang) {
   grid.replaceChildren();
 
   SITE_CONFIG.projects.forEach((project, idx) => {
-    const card = document.createElement("a");
-    card.href = project.url;
-    card.target = "_blank";
-    card.rel = "noopener noreferrer";
+    const hasLive = Boolean(project.liveUrl);
+    const card = document.createElement(hasLive ? "article" : "a");
+    if (!hasLive) {
+      card.href = project.url;
+      card.target = "_blank";
+      card.rel = "noopener noreferrer";
+    }
 
     let layoutClass = "is-third";
     if (project.featured) {
@@ -567,7 +570,18 @@ function renderProjects(lang) {
       metaLeft.appendChild(badge);
     }
 
-    top.append(metaLeft, createArrowSvg("icon-svg project-arrow"));
+    if (hasLive) {
+      const topLink = document.createElement("a");
+      topLink.href = project.liveUrl;
+      topLink.target = "_blank";
+      topLink.rel = "noopener noreferrer";
+      topLink.className = "project-top-link";
+      topLink.setAttribute("aria-label", `${project.name} (${projectsDict.viewLive})`);
+      topLink.appendChild(createArrowSvg("icon-svg project-arrow"));
+      top.append(metaLeft, topLink);
+    } else {
+      top.append(metaLeft, createArrowSvg("icon-svg project-arrow"));
+    }
 
     // Title + repo path
     const headingGroup = document.createElement("div");
@@ -614,11 +628,33 @@ function renderProjects(lang) {
       stackList.appendChild(li);
     });
 
-    const cta = document.createElement("span");
-    cta.className = "project-cta";
-    cta.textContent = projectsDict.viewRepo;
+    if (hasLive) {
+      const actions = document.createElement("div");
+      actions.className = "project-actions";
 
-    footer.append(stackList, cta);
+      const liveLink = document.createElement("a");
+      liveLink.className = "project-cta project-cta-live";
+      liveLink.href = project.liveUrl;
+      liveLink.target = "_blank";
+      liveLink.rel = "noopener noreferrer";
+      liveLink.textContent = projectsDict.viewLive;
+
+      const repoLink = document.createElement("a");
+      repoLink.className = "project-cta";
+      repoLink.href = project.url;
+      repoLink.target = "_blank";
+      repoLink.rel = "noopener noreferrer";
+      repoLink.textContent = projectsDict.viewRepo;
+
+      actions.append(liveLink, repoLink);
+      footer.append(stackList, actions);
+    } else {
+      const cta = document.createElement("span");
+      cta.className = "project-cta";
+      cta.textContent = projectsDict.viewRepo;
+
+      footer.append(stackList, cta);
+    }
     card.appendChild(footer);
 
     grid.appendChild(card);

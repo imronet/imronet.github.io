@@ -1628,6 +1628,29 @@ dt {
   color: var(--accent-signal);
 }
 
+.project-top-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.project-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.project-cta-live {
+  color: var(--accent-signal);
+  font-weight: 600;
+}
+
+.project-actions .project-cta:hover,
+.project-actions .project-cta:focus-visible {
+  color: var(--accent-signal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ============================================================================
    SECTION 04: SERVICE // LOG (CURATED TELEMETRY TIMELINE)
    ============================================================================ */
