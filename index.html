@@ -1,5 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html
+  lang="en"
+  data-cards-theme="dark"
+  data-cards-accent="signal"
+  data-cards-density="comfortable"
+  data-cards-canvas="contained"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,6 +15,29 @@
       content="Personal portfolio of Ronet (im.ronet.site) -- QA Tester II at Electronic Arts, self-hosted homelab builder, and independent electronic music producer."
     />
     <meta name="theme-color" content="#000000" />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var theme = "dark";
+        try {
+          var raw = window.localStorage.getItem("cards.preferences");
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && (parsed.theme === "light" || parsed.theme === "dark")) {
+              theme = parsed.theme;
+            }
+          }
+        } catch (e) {}
+        root.setAttribute("data-cards-theme", theme);
+        root.setAttribute("data-cards-accent", "signal");
+        root.setAttribute("data-cards-density", "comfortable");
+        root.setAttribute("data-cards-canvas", "contained");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute("content", theme === "light" ? "#F6F4EE" : "#000000");
+        }
+      })();
+    </script>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -20,10 +49,18 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="stylesheet" href="./vendor/cards/css/cards.css" />
     <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "@cards/core": "./vendor/cards/core/index.js"
+        }
+      }
+    </script>
   </head>
   <body>
-    <a class="skip-link" href="#main-content" data-i18n="skipLink">Skip to main content</a>
+    <a class="cards-skip-link" href="#main-content" data-i18n="skipLink">Skip to main content</a>
 
     <!-- =================================================================== -->
     <!-- TOP TELEMETRY BAR                                                   -->
@@ -32,7 +69,7 @@
       <div class="telemetry-inner">
         <div class="telemetry-left">
           <span class="signal-pill">
-            <span class="signal-dot" aria-hidden="true"></span>
+            <span class="cards-status-dot cards-status-dot--pulse signal-dot" aria-hidden="true"></span>
             <span data-i18n="topbar.signal">SIGNAL // LIVE</span>
           </span>
           <span id="now-playing-slot" class="now-playing-slot" hidden>
@@ -85,8 +122,31 @@
 
           <button
             type="button"
+            id="theme-toggle"
+            class="cards-button cards-button--sm theme-toggle"
+            aria-label="Switch to light mode"
+            aria-pressed="false"
+          >
+            <svg
+              id="theme-toggle-icon"
+              class="icon-svg"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="3" />
+              <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35 3.6 12.4" />
+            </svg>
+            <span id="theme-toggle-label">DARK</span>
+          </button>
+
+          <button
+            type="button"
             id="lang-toggle"
-            class="lang-toggle"
+            class="cards-button cards-button--sm lang-toggle"
             aria-label="Switch language to Spanish"
           >
             <span class="lang-option is-active" data-lang-opt="en">EN</span>
@@ -98,13 +158,13 @@
     </header>
 
     <!-- =================================================================== -->
-    <!-- MAIN SHELL                                                          -->
+    <!-- MAIN SHELL (C.A.R.D.S. CONTAINED CANVAS)                            -->
     <!-- =================================================================== -->
-    <main id="main-content" class="page-shell">
+    <main id="main-content" class="cards-canvas page-shell">
       <!-- HERO ASCII PANEL -->
-      <section id="top" class="hero-panel card" aria-labelledby="hero-heading">
+      <section id="top" class="cards-surface cards-card cards-hero hero-panel" aria-labelledby="hero-heading">
         <div class="hero-top-strip">
-          <span class="mono-kicker" data-i18n="hero.kicker">
+          <span class="cards-card__kicker hero-kicker" data-i18n="hero.kicker">
             UNIT 02 // PERSONAL TELEMETRY &amp; FIELD NOTES
           </span>
           <span class="hero-serial mono-meta" aria-hidden="true">MYTHIC SIGNAL 02</span>
@@ -112,7 +172,7 @@
 
         <div class="hero-grid">
           <div class="hero-wordmark-wrap">
-            <h1 id="hero-heading" class="sr-only" data-i18n="hero.ariaWordmark">RONET</h1>
+            <h1 id="hero-heading" class="cards-sr-only" data-i18n="hero.ariaWordmark">RONET</h1>
             <pre
               id="ascii-wordmark-desktop"
               class="ascii-wordmark ascii-desktop"
@@ -139,7 +199,7 @@
       <!-- SIGNAL // FEED TICKER -->
       <section
         id="signal-ticker"
-        class="signal-ticker"
+        class="cards-surface signal-ticker"
         aria-label="Personal telemetry feed"
       >
         <div class="ticker-badge-wrap">
@@ -157,285 +217,27 @@
         </div>
       </section>
 
-      <!-- MAIN BENTO GRID (12 COLS DESKTOP / 1 COL MOBILE) -->
-      <div class="bento-grid">
-        <!-- =============================================================== -->
-        <!-- CARD 01: ABOUT (7 COLS)                                         -->
-        <!-- =============================================================== -->
-        <section class="card card-about" aria-labelledby="about-title">
-          <header class="card-header">
-            <div class="card-kicker-group">
-              <span class="card-index" data-i18n="about.index">01</span>
-              <span class="mono-kicker" data-i18n="about.kicker">OPERATOR // PROFILE</span>
-            </div>
-            <svg
-              class="icon-svg card-icon"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="square"
-              aria-hidden="true"
-            >
-              <rect x="2" y="2" width="12" height="12" rx="1" />
-              <path d="M5 6.5h6M5 9.5h4" />
-            </svg>
-          </header>
+      <!-- MAIN C.A.R.D.S. BENTO GRID (12 COLS DESKTOP / 1 COL MOBILE) -->
+      <div id="portfolio-bento" class="cards-bento portfolio-bento" data-cards-cols="12">
+        <!-- 01 // OPERATOR PROFILE & SUBJECT FILE DOSSIER (7 COLS) -->
+        <div id="slot-card-about" class="bento-slot bento-slot--about"></div>
 
-          <div class="about-headline-row">
-            <h2 id="about-title" class="card-title" data-i18n="about.title">About</h2>
-            <span class="status-chip" data-i18n="about.statusTag">QA TESTER II @ ELECTRONIC ARTS</span>
-          </div>
+        <!-- 02 // SIGNAL // AUDIO OSCILLOSCOPE & PREVIEW DECK (5 COLS) -->
+        <div id="slot-card-audio" class="bento-slot bento-slot--audio"></div>
 
-          <div class="subject-dossier" aria-labelledby="dossier-heading">
-            <div class="dossier-header">
-              <span
-                id="dossier-heading"
-                class="mono-kicker dossier-kicker"
-                data-i18n="about.dossierLabel"
-              >
-                SUBJECT // FILE
-              </span>
-              <span class="mono-meta tabular-nums dossier-code" data-i18n="about.dossierCode">
-                ID: RNT-28
-              </span>
-            </div>
-            <dl id="subject-dossier-grid" class="dossier-grid tabular-nums"></dl>
-            <div class="dossier-footer tabular-nums">
-              <span class="dossier-lang" data-i18n="about.dossierLang">
-                LANG :: ES // EN C1-C2
-              </span>
-            </div>
-          </div>
-
-          <div id="about-body" class="about-copy"></div>
-
-          <div class="offscreen-strip">
-            <span class="mono-kicker offscreen-label" data-i18n="about.offscreenLabel">
-              OFF-SCREEN SIGNALS
-            </span>
-            <ul id="offscreen-list" class="offscreen-tags"></ul>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- CARD 02: SIGNAL // AUDIO (5 COLS)                               -->
-        <!-- =============================================================== -->
-        <section class="card card-audio" aria-labelledby="audio-title">
-          <header class="card-header">
-            <div class="card-kicker-group">
-              <span class="card-index" data-i18n="audio.index">02</span>
-              <span class="mono-kicker" data-i18n="audio.kicker">SIGNAL // AUDIO</span>
-            </div>
-            <span id="audio-status-badge" class="audio-state-readout tabular-nums">
-              LIVE // 48kHz
-            </span>
-          </header>
-
-          <h2 id="audio-title" class="sr-only" data-i18n="audio.title">Oscilloscope &amp; Releases</h2>
-
-          <div class="scope-module">
-            <div class="scope-screen" role="region" aria-label="ASCII audio signal oscilloscope">
-              <pre id="audio-visualizer" class="scope-canvas" aria-hidden="true"></pre>
-              <div class="scope-telemetry-bar tabular-nums">
-                <span id="scope-mode-readout">MODE: SPECTRUM</span>
-                <span id="scope-source-readout" class="scope-source-readout">SRC: SIM</span>
-                <span id="scope-peak-readout">PEAK: -3.2 dBFS</span>
-              </div>
-            </div>
-
-            <div class="scope-controls" role="group" aria-label="Audio visualizer controls">
-              <div class="mode-switch-group" role="group" aria-label="Visualizer mode">
-                <button
-                  type="button"
-                  class="hw-btn"
-                  data-viz-mode="wave"
-                  aria-pressed="false"
-                  data-i18n="audio.modes.wave"
-                >
-                  WAVE
-                </button>
-                <button
-                  type="button"
-                  class="hw-btn is-active"
-                  data-viz-mode="spectrum"
-                  aria-pressed="true"
-                  data-i18n="audio.modes.spectrum"
-                >
-                  SPECTRUM
-                </button>
-                <button
-                  type="button"
-                  class="hw-btn"
-                  data-viz-mode="noise"
-                  aria-pressed="false"
-                  data-i18n="audio.modes.noise"
-                >
-                  NOISE
-                </button>
-              </div>
-
-              <button
-                type="button"
-                id="viz-toggle"
-                class="hw-btn hw-btn-toggle"
-                aria-pressed="false"
-              >
-                <svg
-                  id="viz-toggle-icon"
-                  class="icon-svg"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="square"
-                  aria-hidden="true"
-                >
-                  <path d="M5.5 3.5v9M10.5 3.5v9" />
-                </svg>
-                <span id="viz-toggle-label">PAUSE</span>
-              </button>
-            </div>
-          </div>
-
-          <div
-            id="audio-deck"
-            class="audio-deck"
-            role="region"
-            aria-label="Audio preview deck"
-          >
-            <div class="deck-top-row">
-              <span class="mono-meta deck-kicker" data-i18n="audio.deck.kicker">
-                PREVIEW DECK // 30S
-              </span>
-              <span id="deck-status-text" class="deck-status tabular-nums" aria-live="polite">
-                READY
-              </span>
-            </div>
-
-            <div class="deck-transport-row">
-              <div id="deck-controls" class="deck-controls" role="group" aria-label="Playback controls">
-                <button
-                  type="button"
-                  id="deck-prev-btn"
-                  class="hw-btn deck-icon-btn"
-                  aria-label="Previous track"
-                >
-                  <svg
-                    class="icon-svg"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="square"
-                    aria-hidden="true"
-                  >
-                    <path d="M3.5 3.5v9M12.5 4 6 8l6.5 4V4Z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  id="deck-play-btn"
-                  class="hw-btn deck-icon-btn deck-play-btn"
-                  aria-label="Play track preview"
-                  aria-pressed="false"
-                >
-                  <svg
-                    id="deck-play-icon"
-                    class="icon-svg"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="square"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 3.5 12.5 8 5 12.5v-9Z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  id="deck-next-btn"
-                  class="hw-btn deck-icon-btn"
-                  aria-label="Next track"
-                >
-                  <svg
-                    class="icon-svg"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="square"
-                    aria-hidden="true"
-                  >
-                    <path d="M12.5 3.5v9M3.5 4 10 8l-6.5 4V4Z" />
-                  </svg>
-                </button>
-              </div>
-
-              <div class="deck-track-meta">
-                <span id="deck-track-title" class="deck-track-title">
-                  Ronet — Night Bus Telemetry
-                </span>
-                <span id="deck-time-readout" class="deck-time tabular-nums">
-                  0:00 / 0:30
-                </span>
-              </div>
-            </div>
-
-            <div class="deck-progress-wrap">
-              <div
-                id="deck-progress-bar"
-                class="deck-progress-track"
-                role="slider"
-                tabindex="0"
-                aria-label="Seek preview position"
-                aria-valuemin="0"
-                aria-valuemax="30"
-                aria-valuenow="0"
-                aria-valuetext="0:00 / 0:30"
-              >
-                <div class="deck-progress-rail">
-                  <div id="deck-progress-fill" class="deck-progress-fill"></div>
-                </div>
-              </div>
-            </div>
-
-            <div
-              id="deck-track-selector"
-              class="deck-track-selector"
-              role="group"
-              aria-label="Select preview track"
-            ></div>
-          </div>
-
-          <div class="producer-block">
-            <div class="producer-header">
-              <span class="producer-tag" data-i18n="audio.producerTag">
-                PRODUCER // UKG · RAPTOR HOUSE · EDM
-              </span>
-              <div class="artist-row">
-                <span class="mono-meta" data-i18n="audio.artistLabel">RELEASED AS</span>
-                <strong class="artist-name" data-i18n="audio.artistName">Ronet</strong>
-              </div>
-            </div>
-
-            <div class="music-links-wrap">
-              <span class="mono-meta" data-i18n="audio.listenLabel">LISTEN ON</span>
-              <ul id="music-links-list" class="music-links-list"></ul>
-            </div>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- SECTION 03: STUFF I'VE BEEN BUILDING (FULL WIDTH)               -->
-        <!-- =============================================================== -->
-        <section class="projects-section" aria-labelledby="projects-title">
-          <header class="section-banner">
+        <!-- 03 // STUFF I'VE BEEN BUILDING (FULL WIDTH) -->
+        <section
+          id="projects-section"
+          class="bento-slot bento-slot--full projects-section"
+          aria-labelledby="projects-title"
+        >
+          <header class="cards-surface section-banner">
             <div class="section-banner-left">
               <div class="card-kicker-group">
-                <span class="card-index" data-i18n="projects.index">03</span>
-                <span class="mono-kicker" data-i18n="projects.kicker">BUILDS // REPOSITORIES</span>
+                <span class="cards-step__index" data-i18n="projects.index">03</span>
+                <span class="cards-card__kicker" data-i18n="projects.kicker">
+                  BUILDS // REPOSITORIES
+                </span>
               </div>
               <h2 id="projects-title" class="section-title" data-i18n="projects.title">
                 Stuff I've Been Building
@@ -446,184 +248,20 @@
             </p>
           </header>
 
-          <div id="projects-grid" class="projects-grid"></div>
+          <div id="projects-grid" class="cards-bento projects-grid" data-cards-cols="12"></div>
         </section>
 
-        <!-- =============================================================== -->
-        <!-- SECTION 04: SERVICE // LOG (FULL WIDTH)                         -->
-        <!-- =============================================================== -->
-        <section class="card card-service-log" aria-labelledby="service-log-title">
-          <header class="card-header">
-            <div class="card-kicker-group">
-              <span class="card-index" data-i18n="serviceLog.index">04</span>
-              <span class="mono-kicker" data-i18n="serviceLog.kicker">SERVICE // LOG</span>
-            </div>
-            <svg
-              class="icon-svg card-icon"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="square"
-              aria-hidden="true"
-            >
-              <path d="M3 4h10M3 8h7M3 12h10" />
-            </svg>
-          </header>
+        <!-- 04 // SERVICE // LOG (FULL WIDTH) -->
+        <div id="slot-card-service-log" class="bento-slot bento-slot--full"></div>
 
-          <div class="service-log-headline-row">
-            <div class="service-log-headline-text">
-              <h2 id="service-log-title" class="card-title" data-i18n="serviceLog.title">
-                Service Log
-              </h2>
-              <p class="card-subtitle" data-i18n="serviceLog.subtitle">
-                Curated operational timeline across QA, fraud ops, training, networking, and broadcast.
-              </p>
-            </div>
-            <span class="status-chip tabular-nums" data-i18n="serviceLog.rangeBadge">
-              2017 — NOW
-            </span>
-          </div>
+        <!-- 05 // INTERACTIVE CONSOLE (6 COLS) -->
+        <div id="slot-card-console" class="bento-slot bento-slot--half"></div>
 
-          <ol
-            id="service-log-list"
-            class="service-log-list"
-            aria-label="Curated career service log"
-          ></ol>
-        </section>
+        <!-- 06 // TOOLBOX (6 COLS) -->
+        <div id="slot-card-toolbox" class="bento-slot bento-slot--half"></div>
 
-        <!-- =============================================================== -->
-        <!-- CARD 05: INTERACTIVE CONSOLE (6 COLS)                           -->
-        <!-- =============================================================== -->
-        <section class="card card-console" aria-labelledby="console-title">
-          <header class="card-header">
-            <div class="card-kicker-group">
-              <span class="card-index" data-i18n="console.index">05</span>
-              <span class="mono-kicker" data-i18n="console.kicker">CONSOLE // INTERACTIVE</span>
-            </div>
-            <svg
-              class="icon-svg card-icon"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="square"
-              aria-hidden="true"
-            >
-              <path d="M3 4.5 6.5 8 3 11.5M8.5 11.5H13" />
-            </svg>
-          </header>
-
-          <h2 id="console-title" class="card-title" data-i18n="console.title">Interactive Console</h2>
-
-          <div class="terminal-frame">
-            <div
-              id="terminal-output"
-              class="terminal-output"
-              role="log"
-              aria-live="polite"
-              aria-relevant="additions"
-              tabindex="0"
-            ></div>
-
-            <form id="terminal-form" class="terminal-input-row" autocomplete="off">
-              <label for="terminal-input" class="terminal-prompt" data-i18n="console.prompt">
-                guest@im.ronet.site:~$
-              </label>
-              <input
-                id="terminal-input"
-                class="terminal-input"
-                type="text"
-                name="command"
-                spellcheck="false"
-                autocapitalize="off"
-                autocomplete="off"
-                autocorrect="off"
-                placeholder="Type a command (try 'help' or 'beast')..."
-                aria-label="Interactive terminal command input"
-              />
-              <button type="submit" class="hw-btn terminal-run-btn" data-i18n="console.runButton">
-                RUN
-              </button>
-            </form>
-          </div>
-
-          <div class="quick-commands-wrap">
-            <span class="mono-meta" data-i18n="console.quickLabel">QUICK COMMANDS</span>
-            <div id="quick-commands" class="quick-commands" role="group" aria-label="Quick terminal commands"></div>
-          </div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- CARD 06: TOOLBOX (6 COLS)                                       -->
-        <!-- =============================================================== -->
-        <section class="card card-toolbox" aria-labelledby="toolbox-title">
-          <header class="card-header">
-            <div class="card-kicker-group">
-              <span class="card-index" data-i18n="toolbox.index">06</span>
-              <span class="mono-kicker" data-i18n="toolbox.kicker">SYSTEM // INVENTORY</span>
-            </div>
-            <svg
-              class="icon-svg card-icon"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="square"
-              aria-hidden="true"
-            >
-              <rect x="2" y="4.5" width="12" height="9" rx="1" />
-              <path d="M5.5 4.5V3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M2 8.5h12" />
-            </svg>
-          </header>
-
-          <h2 id="toolbox-title" class="card-title" data-i18n="toolbox.title">Toolbox</h2>
-          <p class="card-subtitle" data-i18n="toolbox.subtitle">
-            Daily drivers across code, homelab hardware, QA rigor, and sound design.
-          </p>
-
-          <div id="toolbox-groups" class="toolbox-groups"></div>
-        </section>
-
-        <!-- =============================================================== -->
-        <!-- CARD 07: SIGNAL // DIRECTORY (FULL WIDTH)                       -->
-        <!-- =============================================================== -->
-        <section class="card card-directory" aria-labelledby="directory-title">
-          <header class="card-header">
-            <div class="card-kicker-group">
-              <span class="card-index" data-i18n="directory.index">07</span>
-              <span class="mono-kicker" data-i18n="directory.kicker">SIGNAL // DIRECTORY</span>
-            </div>
-            <svg
-              class="icon-svg card-icon"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="square"
-              aria-hidden="true"
-            >
-              <rect x="2" y="2" width="12" height="12" rx="1" />
-              <path d="M5.5 10.5 10.5 5.5M6.5 5.5h4v4" />
-            </svg>
-          </header>
-
-          <div class="directory-headline-row">
-            <div class="directory-headline-text">
-              <h2 id="directory-title" class="card-title" data-i18n="directory.title">
-                Links Directory
-              </h2>
-              <p class="card-subtitle" data-i18n="directory.subtitle">
-                Verified channels across code, audio releases, and live streams.
-              </p>
-            </div>
-            <span class="status-chip tabular-nums" data-i18n="directory.count">
-              09 CHANNELS
-            </span>
-          </div>
-
-          <div id="directory-grid" class="directory-grid"></div>
-        </section>
+        <!-- 07 // SIGNAL // DIRECTORY (FULL WIDTH) -->
+        <div id="slot-card-directory" class="bento-slot bento-slot--full"></div>
       </div>
     </main>
 
@@ -635,7 +273,7 @@
         <nav class="footer-links" aria-label="External profiles and flagship repository">
           <a
             id="footer-github"
-            class="footer-link"
+            class="cards-button footer-link"
             href="https://github.com/imronet"
             target="_blank"
             rel="noopener noreferrer"
@@ -655,7 +293,7 @@
           </a>
           <a
             id="footer-linkedin"
-            class="footer-link"
+            class="cards-button footer-link"
             href="https://www.linkedin.com/in/ronet/"
             target="_blank"
             rel="noopener noreferrer"
@@ -675,7 +313,7 @@
           </a>
           <a
             id="footer-cerberoni"
-            class="footer-link footer-link-accent"
+            class="cards-button footer-link footer-link-accent"
             href="https://github.com/imronet/cerberoni-oss"
             target="_blank"
             rel="noopener noreferrer"
