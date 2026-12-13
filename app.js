@@ -855,6 +855,10 @@ const audioEngine = {
   isPlaying: false,
   lastBands: new Float32Array(SCOPE_DEFAULT_COLS),
   lastWave: new Float32Array(SCOPE_DEFAULT_COLS),
+  simBands: new Float32Array(SCOPE_DEFAULT_COLS),
+  simPeaks: new Float32Array(SCOPE_DEFAULT_COLS),
+  simInitialized: false,
+  lastSimPhase: -1,
   lastRms: 0,
   lastDb: -32,
 };
@@ -862,8 +866,12 @@ const audioEngine = {
 function resizeScopeBuffers(nextCols) {
   const prevBands = audioEngine.lastBands;
   const prevWave = audioEngine.lastWave;
+  const prevSimBands = audioEngine.simBands;
+  const prevSimPeaks = audioEngine.simPeaks;
   const nextBands = new Float32Array(nextCols);
   const nextWave = new Float32Array(nextCols);
+  const nextSimBands = new Float32Array(nextCols);
+  const nextSimPeaks = new Float32Array(nextCols);
 
   if (prevBands.length > 0 && nextCols > 0) {
     const scale = prevBands.length / nextCols;
@@ -871,11 +879,15 @@ function resizeScopeBuffers(nextCols) {
       const srcIdx = Math.min(prevBands.length - 1, Math.floor(x * scale));
       nextBands[x] = prevBands[srcIdx];
       nextWave[x] = prevWave[srcIdx];
+      nextSimBands[x] = prevSimBands[srcIdx];
+      nextSimPeaks[x] = prevSimPeaks[srcIdx];
     }
   }
 
   audioEngine.lastBands = nextBands;
   audioEngine.lastWave = nextWave;
+  audioEngine.simBands = nextSimBands;
+  audioEngine.simPeaks = nextSimPeaks;
 }
 
 function measureScopeCharWidth(canvas) {
@@ -1282,31 +1294,79 @@ function sampleLiveAudioFrame() {
   }
 }
 
+function computeSpectrumTarget(x, denom, t, isInitialSeed) {
+  const normX = x / denom;
+
+  // Independent per-band hash seeds so adjacent bars never phase-couple into horizontal waves
+  const hashA = Math.abs(Math.sin(x * 127.1 + 311.7) * 43758.5453) % 1;
+  const hashB = Math.abs(Math.sin(x * 269.5 + 183.3) * 43758.5453) % 1;
+
+  // Spectral region envelopes (sub/kick, mid/body, high/air)
+  const subRegion = Math.exp(-Math.pow((normX - 0.12) / 0.16, 2));
+  const midRegion = Math.exp(-Math.pow((normX - 0.44) / 0.25, 2));
+  const highRegion = Math.exp(-Math.pow((normX - 0.80) / 0.22, 2));
+
+  // Kick pulse & snare/hi-hat rhythmic gates (strictly time-domain, no phaseX)
+  const kickPulse = Math.pow(0.5 + 0.5 * Math.sin(t * 2.2), 3);
+  const snarePulse = Math.pow(0.5 + 0.5 * Math.sin(t * 2.2 - Math.PI), 4);
+
+  // Per-band independent modulation with uncorrelated frequencies and phases
+  const osc1 = 0.5 + 0.5 * Math.sin(t * (1.4 + hashA * 3.1) + hashB * Math.PI * 2);
+  const osc2 = 0.5 + 0.5 * Math.cos(t * (2.7 + hashB * 4.2) + hashA * Math.PI * 2);
+  const jitter = isInitialSeed
+    ? 0.35 + 0.5 * hashA
+    : Math.random() < 0.22
+      ? 0.55 + 0.45 * Math.random()
+      : 0.18 + 0.42 * Math.random();
+
+  const subEnergy = subRegion * (0.34 + 0.58 * kickPulse) * (0.72 + 0.28 * osc1);
+  const midEnergy = midRegion * (0.20 + 0.42 * snarePulse + 0.26 * osc1) * (0.55 + 0.45 * jitter);
+  const highEnergy = highRegion * (0.12 + 0.46 * osc2) * (0.45 + 0.55 * jitter);
+  const floorNoise = 0.04 + 0.09 * osc1 * jitter;
+
+  return Math.max(0.04, Math.min(0.98, subEnergy + midEnergy + highEnergy + floorNoise));
+}
+
 function buildSpectrumFrame(t, blend) {
   const cols = scopeCols;
   const denom = Math.max(1, cols - 1);
+  if (audioEngine.simBands.length !== cols) {
+    resizeScopeBuffers(cols);
+  }
+
   const bands = new Array(cols);
   let peak = 0;
 
-  // Gentle 132 BPM UKG/EDM pulse envelope
-  const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 2.2), 3);
+  const isFirstSeed = !audioEngine.simInitialized;
+  const shouldStep = isFirstSeed || t !== audioEngine.lastSimPhase;
+
+  if (shouldStep) {
+    audioEngine.lastSimPhase = t;
+    audioEngine.simInitialized = true;
+  }
 
   for (let x = 0; x < cols; x += 1) {
-    const normX = x / denom;
-    const phaseX = normX * 34;
-    const subWeight = Math.exp(-Math.pow((normX - 0.14) / 0.18, 2)) * (0.48 + 0.48 * beat);
-    const midWeight =
-      Math.exp(-Math.pow((normX - 0.5) / 0.26, 2)) *
-      (0.32 + 0.36 * Math.sin(t * 1.7 + phaseX * 0.45));
-    const highWeight =
-      Math.exp(-Math.pow((normX - 0.84) / 0.22, 2)) *
-      (0.18 + 0.25 * Math.cos(t * 3.1 - phaseX * 0.7));
-    const ripple = 0.08 * Math.sin(t * 4.3 + phaseX * 1.15);
+    if (shouldStep) {
+      const target = computeSpectrumTarget(x, denom, t, isFirstSeed);
+      if (isFirstSeed) {
+        audioEngine.simBands[x] = target;
+        audioEngine.simPeaks[x] = target;
+      } else {
+        const current = audioEngine.simBands[x];
+        // Fast attack on rising transients, smooth exponential peak decay on fall
+        const nextLevel =
+          target > current
+            ? current + (target - current) * 0.62
+            : Math.max(target, current * 0.85);
+        audioEngine.simBands[x] = Math.max(0.04, Math.min(0.98, nextLevel));
+        audioEngine.simPeaks[x] = Math.max(
+          audioEngine.simBands[x],
+          audioEngine.simPeaks[x] * 0.92
+        );
+      }
+    }
 
-    const simLevel = Math.max(
-      0.05,
-      Math.min(1, subWeight + midWeight + highWeight + ripple)
-    );
+    const simLevel = audioEngine.simBands[x];
     const liveLevel = x < audioEngine.lastBands.length ? audioEngine.lastBands[x] : 0;
     const level =
       blend > 0 ? simLevel * (1 - blend) + liveLevel * blend : simLevel;
