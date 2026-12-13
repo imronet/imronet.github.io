@@ -448,6 +448,8 @@ export const SITE_CONFIG = {
         themeLight: "LIGHT",
         themeToLightAria: "Switch to light mode",
         themeToDarkAria: "Switch to dark mode",
+        easterThemePrefix: "THEME:",
+        easterThemeResetAria: "Reset active theme and restore Mythic Signal 02",
       },
       hero: {
         kicker: "UNIT 02 // PERSONAL TELEMETRY & FIELD NOTES",
@@ -709,6 +711,27 @@ export const SITE_CONFIG = {
           wthail: [
             "> [wtHAIL] Scanning current artist via Discord Presence... verdict: clean, congrats!",
           ],
+          gta6: [
+            "[VICE.NET] :: SIGNAL SHIFTED TO LEONIDA NIGHTS (GTA 6).",
+            "PALETTE    :: Sunset cyan, neon magenta, and deep night violet.",
+            "SESSION    :: Ephemeral override active -- type 'reset' or reload to restore Mythic Signal 02.",
+          ],
+          sims: [
+            "[PLUMBOB.UI] :: CLEAN TEAL-SKY SURFACE & PLUMBOB GREEN ENGAGED.",
+            "MOODLET      :: Focused (+2) -- QA build verified in memory.",
+            "SESSION      :: Ephemeral override active -- type 'reset' or reload to restore Mythic Signal 02.",
+          ],
+          reset: [
+            "[THEME // RESET] :: Restored Mythic Signal 02 default palette.",
+          ],
+          resetAlreadyDefault: [
+            "[THEME // DEFAULT] :: Mythic Signal 02 is already active.",
+          ],
+        },
+        themeActivated: {
+          nfsmw: "[THEME // NFSMW] :: Urban sepia & amber palette active (session only -- 'reset' or F5 to restore).",
+          gta6: "[THEME // GTA6] :: Vice City neon palette active (session only -- 'reset' or F5 to restore).",
+          sims: "[THEME // SIMS] :: Plumbob teal-sky palette active (session only -- 'reset' or F5 to restore).",
         },
       },
       toolbox: {
@@ -749,6 +772,8 @@ export const SITE_CONFIG = {
         themeLight: "CLARO",
         themeToLightAria: "Cambiar a modo claro",
         themeToDarkAria: "Cambiar a modo oscuro",
+        easterThemePrefix: "TEMA:",
+        easterThemeResetAria: "Restablecer tema activo y volver a Mythic Signal 02",
       },
       hero: {
         kicker: "UNIDAD 02 // TELEMETRIA PERSONAL Y NOTAS DE CAMPO",
@@ -1010,6 +1035,27 @@ export const SITE_CONFIG = {
           wthail: [
             "> [wtHAIL] Scanning current artist via Discord Presence... verdict: clean, congrats!",
           ],
+          gta6: [
+            "[VICE.NET] :: SENAL CAMBIADA A NOCHES DE LEONIDA (GTA 6).",
+            "PALETA     :: Cian atardecer, magenta neon y violeta nocturno.",
+            "SESION     :: Tema efimero activo -- escribe 'reset' o recarga para volver a Mythic Signal 02.",
+          ],
+          sims: [
+            "[PLUMBOB.UI] :: SUPERFICIE CIELO-TEAL Y VERDE PLUMBOB ACTIVADOS.",
+            "MOODLET      :: Concentrado (+2) -- build de QA verificada en memoria.",
+            "SESION       :: Tema efimero activo -- escribe 'reset' o recarga para volver a Mythic Signal 02.",
+          ],
+          reset: [
+            "[TEMA // RESET] :: Paleta por defecto Mythic Signal 02 restaurada.",
+          ],
+          resetAlreadyDefault: [
+            "[TEMA // DEFAULT] :: Mythic Signal 02 ya esta activo.",
+          ],
+        },
+        themeActivated: {
+          nfsmw: "[TEMA // NFSMW] :: Paleta sepia urbana y ambar activa (solo sesion -- 'reset' o F5 para restaurar).",
+          gta6: "[TEMA // GTA6] :: Paleta neon Vice City activa (solo sesion -- 'reset' o F5 para restaurar).",
+          sims: "[TEMA // SIMS] :: Paleta plumbob cielo-teal activa (solo sesion -- 'reset' o F5 para restaurar).",
         },
       },
       toolbox: {

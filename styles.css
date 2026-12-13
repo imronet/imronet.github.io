@@ -12,7 +12,7 @@
   --portfolio-scope-scanline: rgba(255, 255, 255, 0.02);
   --portfolio-scope-spectrum: var(--cards-accent-text);
   --portfolio-scope-wave: var(--cards-text-primary);
-  --portfolio-scope-noise: #e08a73;
+  --portfolio-scope-noise: color-mix(in srgb, var(--cards-accent-text) 68%, var(--cards-text-primary));
   --portfolio-scope-glow: color-mix(in srgb, var(--cards-accent-text) 22%, transparent);
   --portfolio-scope-wave-glow: color-mix(in srgb, var(--cards-text-primary) 16%, transparent);
   --portfolio-signal-glow: color-mix(in srgb, var(--cards-accent-solid) 62%, transparent);
@@ -28,6 +28,171 @@
   --portfolio-scope-glow: transparent;
   --portfolio-scope-wave-glow: transparent;
   --portfolio-signal-glow: color-mix(in srgb, var(--cards-accent-solid) 32%, transparent);
+}
+
+/* ============================================================================
+   EPHEMERAL CONSOLE THEME EASTER EGGS (IN-MEMORY ONLY)
+   ============================================================================ */
+
+/* NFSMW: Dark amber / urban sepia street-stencil palette (NFS Most Wanted 2005) */
+html[data-easter-theme="nfsmw"] {
+  color-scheme: dark;
+  --cards-bg-canvas: #0d0b08;
+  --cards-bg-surface: #18140e;
+  --cards-bg-surface-subtle: #13100b;
+  --cards-bg-surface-elevated: #211b12;
+  --cards-bg-inset: #0a0805;
+
+  --cards-border-subtle: #2b2317;
+  --cards-border-default: #3d311f;
+  --cards-border-strong: #665232;
+
+  --cards-text-primary: #f2e6cf;
+  --cards-text-secondary: #c4b292;
+  --cards-text-muted: #9a886a;
+  --cards-text-inverse: #0d0b08;
+
+  --cards-accent-solid: #e89b1c;
+  --cards-accent-ink: #0d0b08;
+  --cards-accent-text: #f5b335;
+  --cards-accent-secondary: #b05f14;
+  --cards-accent-bg: #2a1d08;
+  --cards-accent-border: #785012;
+  --cards-focus-ring: #f5b335;
+
+  --portfolio-dot: #261e12;
+  --portfolio-header-bg: color-mix(in srgb, var(--cards-bg-canvas) 88%, transparent);
+  --portfolio-scope-scanline: rgba(245, 179, 53, 0.03);
+  --portfolio-scope-noise: #d9822b;
+}
+
+html[data-easter-theme="nfsmw"][data-cards-theme="light"] {
+  color-scheme: light;
+  --cards-bg-canvas: #f3ecde;
+  --cards-bg-surface: #fbf7ee;
+  --cards-bg-surface-subtle: #ebe2cf;
+  --cards-bg-surface-elevated: #ffffff;
+  --cards-bg-inset: #e4d9c3;
+
+  --cards-border-subtle: #d8cab0;
+  --cards-border-default: #c2b090;
+  --cards-border-strong: #8f7b58;
+
+  --cards-text-primary: #1c160d;
+  --cards-text-secondary: #4c3e2a;
+  --cards-text-muted: #66553c;
+  --cards-text-inverse: #fbf7ee;
+
+  --cards-accent-solid: #a86207;
+  --cards-accent-ink: #ffffff;
+  --cards-accent-text: #8f5104;
+  --cards-accent-secondary: #6e3d0a;
+  --cards-accent-bg: #faefd9;
+  --cards-accent-border: #dfb878;
+  --cards-focus-ring: #a86207;
+
+  --portfolio-dot: #d6c8ad;
+  --portfolio-header-bg: color-mix(in srgb, var(--cards-bg-canvas) 92%, transparent);
+  --portfolio-scope-scanline: rgba(28, 22, 13, 0.032);
+  --portfolio-scope-noise: #7a4508;
+}
+
+/* GTA6: Warm sunset cyan, neon magenta, and deep night violet (Vice City) */
+html[data-easter-theme="gta6"] {
+  color-scheme: dark;
+  --cards-bg-canvas: #0b0714;
+  --cards-bg-surface: #150e24;
+  --cards-bg-surface-subtle: #110b1d;
+  --cards-bg-surface-elevated: #1e1433;
+  --cards-bg-inset: #090510;
+
+  --cards-border-subtle: #291c42;
+  --cards-border-default: #3a265c;
+  --cards-border-strong: #5c3d8f;
+
+  --cards-text-primary: #f7eefc;
+  --cards-text-secondary: #c8b6db;
+  --cards-text-muted: #9d89b5;
+  --cards-text-inverse: #0b0714;
+
+  --cards-accent-solid: #ff3da5;
+  --cards-accent-ink: #0b0714;
+  --cards-accent-text: #ff66b8;
+  --cards-accent-secondary: #22e3f0;
+  --cards-accent-bg: #2e0f29;
+  --cards-accent-border: #8c2463;
+  --cards-focus-ring: #22e3f0;
+
+  --portfolio-dot: #221538;
+  --portfolio-header-bg: color-mix(in srgb, var(--cards-bg-canvas) 88%, transparent);
+  --portfolio-scope-scanline: rgba(34, 227, 240, 0.03);
+  --portfolio-scope-noise: #22e3f0;
+}
+
+html[data-easter-theme="gta6"][data-cards-theme="light"] {
+  color-scheme: light;
+  --cards-bg-canvas: #f8f2fb;
+  --cards-bg-surface: #ffffff;
+  --cards-bg-surface-subtle: #f1e6f7;
+  --cards-bg-surface-elevated: #ffffff;
+  --cards-bg-inset: #eadbf3;
+
+  --cards-border-subtle: #dfcaeb;
+  --cards-border-default: #c8a8dc;
+  --cards-border-strong: #8e66ab;
+
+  --cards-text-primary: #1a1026;
+  --cards-text-secondary: #48335e;
+  --cards-text-muted: #624a7a;
+  --cards-text-inverse: #ffffff;
+
+  --cards-accent-solid: #b8146b;
+  --cards-accent-ink: #ffffff;
+  --cards-accent-text: #a3105e;
+  --cards-accent-secondary: #007a87;
+  --cards-accent-bg: #fcebf4;
+  --cards-accent-border: #eba6cb;
+  --cards-focus-ring: #b8146b;
+
+  --portfolio-dot: #ddc7eb;
+  --portfolio-header-bg: color-mix(in srgb, var(--cards-bg-canvas) 92%, transparent);
+  --portfolio-scope-scanline: rgba(26, 16, 38, 0.03);
+  --portfolio-scope-noise: #007a87;
+}
+
+/* SIMS: Clean bright/translucent teal-sky surface with plumbob green accents */
+html[data-easter-theme="sims"] {
+  color-scheme: light;
+  --cards-bg-canvas: #e6f4f8;
+  --cards-bg-surface: rgba(255, 255, 255, 0.88);
+  --cards-bg-surface-subtle: rgba(235, 247, 251, 0.92);
+  --cards-bg-surface-elevated: rgba(255, 255, 255, 0.96);
+  --cards-bg-inset: #d7edf4;
+
+  --cards-border-subtle: #c5e2ec;
+  --cards-border-default: #a3d0df;
+  --cards-border-strong: #6fa9bd;
+
+  --cards-text-primary: #0f2933;
+  --cards-text-secondary: #2d5160;
+  --cards-text-muted: #466c7c;
+  --cards-text-inverse: #ffffff;
+
+  --cards-accent-solid: #1e9e3e;
+  --cards-accent-ink: #ffffff;
+  --cards-accent-text: #157a2e;
+  --cards-accent-secondary: #0ea5c6;
+  --cards-accent-bg: #e3f7e8;
+  --cards-accent-border: #8ad69d;
+  --cards-focus-ring: #1e9e3e;
+
+  --portfolio-dot: #c3e0ea;
+  --portfolio-header-bg: rgba(230, 244, 248, 0.88);
+  --portfolio-scope-scanline: rgba(15, 41, 51, 0.03);
+  --portfolio-scope-noise: #0c7f99;
+  --portfolio-scope-glow: transparent;
+  --portfolio-scope-wave-glow: transparent;
+  --portfolio-signal-glow: color-mix(in srgb, var(--cards-accent-solid) 34%, transparent);
 }
 
 /* ============================================================================
@@ -253,6 +418,32 @@ dt {
   width: 13px;
   height: 13px;
   color: var(--cards-text-muted);
+}
+
+.easter-theme-chip[hidden] {
+  display: none !important;
+}
+
+.easter-theme-chip {
+  gap: 6px;
+  background-color: var(--cards-accent-bg);
+  border-color: var(--cards-accent-border);
+  color: var(--cards-accent-text);
+  font-family: var(--cards-font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.easter-theme-chip:hover {
+  border-color: var(--cards-accent-solid);
+  background-color: var(--cards-bg-surface-elevated);
+  color: var(--cards-accent-text);
+}
+
+.easter-theme-chip-close {
+  font-weight: var(--cards-weight-semibold);
+  opacity: 0.85;
 }
 
 .theme-toggle {
