@@ -4,6 +4,7 @@ Lightweight Cloudflare Worker (pure JS, zero npm dependencies) powering two live
 
 - `GET /health` -- Liveness check (`{ ok: true }`).
 - `GET /now-playing` -- Spotify currently-playing status cached for 15s at the edge. Returns `{ isPlaying: false }` cleanly if idle or unconfigured.
+- `GET /now-playing.svg` -- Self-contained 840 x 112 Spotify badge for GitHub. Use [dark](https://signal.ronet.site/now-playing.svg) (default) or [light](https://signal.ronet.site/now-playing.svg?theme=light). Shares the 15s playback cache and returns a standby image when Spotify is idle or unavailable.
 - `GET /tracks?ids=id1,id2,...` -- Fresh iTunes Lookup metadata (`country=CO`, max 10 numeric IDs, 1h edge cache).
 - `GET /preview/:trackId` -- Streaming M4A 30s preview proxy with strict anti-SSRF host pinning (`audio-ssl.itunes.apple.com`), `Range` forwarding, and allowlisted CORS headers so Web Audio API (`AnalyserNode`) can read real frequency data.
 
