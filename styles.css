@@ -1056,22 +1056,40 @@ dt {
 }
 
 .scope-telemetry-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
   padding-top: 7px;
   border-top: 1px solid #1b1b1b;
   font-size: 0.67rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--text-secondary);
 }
 
+#scope-mode-readout {
+  justify-self: start;
+  text-align: left;
+  white-space: nowrap;
+}
+
 .scope-source-readout {
+  justify-self: center;
+  text-align: center;
   color: var(--text-secondary);
   letter-spacing: 0.06em;
   white-space: nowrap;
   transition: color 160ms ease;
+}
+
+#scope-peak-readout {
+  justify-self: end;
+  min-width: 14ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .scope-source-readout.is-live {
@@ -2312,6 +2330,11 @@ dt {
     font-size: 0.66rem;
     gap: 11px;
     padding: 8px 0 8px 11px;
+  }
+
+  .scope-telemetry-bar {
+    gap: 4px;
+    font-size: clamp(0.56rem, 2.7vw, 0.67rem);
   }
 
   .scope-controls {
