@@ -835,7 +835,6 @@ const SCOPE_DEFAULT_COLS = 34;
 const SCOPE_MIN_COLS = 16;
 const SCOPE_MAX_COLS = 240;
 const SCOPE_ROWS = 7;
-const BAR_CHARS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 const NOISE_CHARS = [" ", ".", ":", "-", "=", "+", "*", "#", "%"];
 const PREVIEW_DEFAULT_DURATION = 30;
 
@@ -847,52 +846,55 @@ const audioEngine = {
   ctx: null,
   analyser: null,
   source: null,
-  freqData: null,
   timeData: null,
   loadedTrackId: null,
   fallbackTriedTrackId: null,
   previewUrls: new Map(),
   isPlaying: false,
-  lastBands: new Float32Array(SCOPE_DEFAULT_COLS),
   lastWave: new Float32Array(SCOPE_DEFAULT_COLS),
-  simBands: new Float32Array(SCOPE_DEFAULT_COLS),
-  simPeaks: new Float32Array(SCOPE_DEFAULT_COLS),
-  simInitialized: false,
-  lastSimPhase: -1,
   lastRms: 0,
   lastDb: -32,
 };
 
+const spectrum = {
+  cols: SCOPE_DEFAULT_COLS,
+  width: 1,
+  bands: [],
+  analyser: null,
+  bins: null,
+  phase: -1,
+};
+
+function resizeSpectrum(cols) {
+  spectrum.cols = cols;
+  spectrum.width = cols >= 60 ? 2 : 1;
+  const count = Math.floor((cols + 1) / (spectrum.width + 1));
+  if (count === spectrum.bands.length) return;
+
+  spectrum.bands = Array.from({ length: count }, (_, i) => ({
+    position: (i + 0.5) / count,
+    seed: (i * 0.618034) % 1,
+    offset: (Math.sin(i * 73 + 1) * 137) % 1,
+    level: 0,
+    cap: 0,
+    hold: 0,
+    speed: 0,
+  }));
+  spectrum.phase = -1;
+}
+
 function resizeScopeBuffers(nextCols) {
-  const prevBands = audioEngine.lastBands;
   const prevWave = audioEngine.lastWave;
-  const prevSimBands = audioEngine.simBands;
-  const prevSimPeaks = audioEngine.simPeaks;
-  const nextBands = new Float32Array(nextCols);
-  const nextWave = new Float32Array(nextCols);
-  const nextSimBands = new Float32Array(nextCols);
-  const nextSimPeaks = new Float32Array(nextCols);
-
-  if (prevBands.length > 0 && nextCols > 0) {
-    const scale = prevBands.length / nextCols;
-    for (let x = 0; x < nextCols; x += 1) {
-      const srcIdx = Math.min(prevBands.length - 1, Math.floor(x * scale));
-      nextBands[x] = prevBands[srcIdx];
-      nextWave[x] = prevWave[srcIdx];
-      nextSimBands[x] = prevSimBands[srcIdx];
-      nextSimPeaks[x] = prevSimPeaks[srcIdx];
-    }
-  }
-
-  audioEngine.lastBands = nextBands;
-  audioEngine.lastWave = nextWave;
-  audioEngine.simBands = nextSimBands;
-  audioEngine.simPeaks = nextSimPeaks;
+  const scale = prevWave.length / nextCols;
+  audioEngine.lastWave = Float32Array.from(
+    { length: nextCols },
+    (_, x) => prevWave[Math.floor(x * scale)]
+  );
 }
 
 function measureScopeCharWidth(canvas) {
   const parent = canvas.parentElement || document.body;
-  if (!parent) return 0;
+  if (!parent) return {};
 
   const cs = window.getComputedStyle(canvas);
   const probe = document.createElement("span");
@@ -906,6 +908,7 @@ function measureScopeCharWidth(canvas) {
   probe.style.padding = "0";
   probe.style.margin = "0";
   probe.style.border = "0";
+  probe.style.boxSizing = cs.boxSizing;
   probe.style.fontFamily = cs.fontFamily;
   probe.style.fontSize = cs.fontSize;
   probe.style.fontWeight = cs.fontWeight;
@@ -919,11 +922,17 @@ function measureScopeCharWidth(canvas) {
   probe.textContent = "M".repeat(sampleLen);
   const widthAscii = probe.getBoundingClientRect().width / sampleLen;
 
+  if (state.vizMode === "spectrum") {
+    probe.remove();
+    return { ascii: widthAscii };
+  }
+
+  // Preserve the fallback glyph measurement for WAVE and NOISE only.
   probe.textContent = "█".repeat(sampleLen);
   const widthBlock = probe.getBoundingClientRect().width / sampleLen;
 
   parent.removeChild(probe);
-  return Math.max(widthAscii, widthBlock);
+  return { ascii: widthAscii, legacy: Math.max(widthAscii, widthBlock) };
 }
 
 function updateScopeColumns(forceRender = false) {
@@ -936,10 +945,20 @@ function updateScopeColumns(forceRender = false) {
   const innerWidth = canvas.clientWidth - padLeft - padRight;
   if (innerWidth <= 0) return;
 
-  const charWidth = measureScopeCharWidth(canvas);
-  if (!Number.isFinite(charWidth) || charWidth <= 0) return;
+  const { ascii, legacy } = measureScopeCharWidth(canvas);
+  if (!ascii) return;
 
-  const rawCols = Math.floor((innerWidth - 1) / charWidth);
+  if (state.vizMode === "spectrum") {
+    const available = parseFloat(cs.width) - padLeft - padRight;
+    const cols = Math.max(1, Math.floor(available / ascii));
+    const changed = cols !== spectrum.cols;
+    if (changed) resizeSpectrum(cols);
+    canvas.style.setProperty("--spectrum-scale", available / (cols * ascii));
+    if (changed || forceRender) renderAudioFrame();
+    return;
+  }
+
+  const rawCols = Math.floor((innerWidth - 1) / legacy);
   const nextCols = Math.max(SCOPE_MIN_COLS, Math.min(SCOPE_MAX_COLS, rawCols));
 
   if (nextCols !== scopeCols) {
@@ -1177,7 +1196,12 @@ function ensureAudioGraph() {
     audioEngine.ctx = ctx;
     audioEngine.analyser = analyser;
     audioEngine.source = source;
-    audioEngine.freqData = new Uint8Array(analyser.frequencyBinCount);
+    // A separate FFT resolves low notes without changing the waveform time window.
+    spectrum.analyser = ctx.createAnalyser();
+    spectrum.analyser.fftSize = 8192;
+    spectrum.analyser.smoothingTimeConstant = 0.25;
+    spectrum.bins = new Float32Array(spectrum.analyser.frequencyBinCount);
+    source.connect(spectrum.analyser);
     audioEngine.timeData = new Uint8Array(analyser.fftSize);
   }
 
@@ -1186,41 +1210,6 @@ function ensureAudioGraph() {
   }
 
   return true;
-}
-
-function extractAudioBands(freqData, sampleRate, fftSize, outBands) {
-  const cols = outBands.length;
-  const denom = Math.max(1, cols - 1);
-  const binCount = freqData.length;
-  const binHz = sampleRate / fftSize;
-  const minHz = 42;
-  const maxHz = Math.min(15000, sampleRate * 0.45);
-  const ratio = maxHz / minHz;
-
-  for (let x = 0; x < cols; x += 1) {
-    const fStart = minHz * Math.pow(ratio, x / cols);
-    const fEnd = minHz * Math.pow(ratio, (x + 1) / cols);
-
-    const binStart = Math.max(1, Math.min(binCount - 1, Math.floor(fStart / binHz)));
-    const binEnd = Math.max(binStart, Math.min(binCount - 1, Math.ceil(fEnd / binHz)));
-
-    let sum = 0;
-    let maxVal = 0;
-    let count = 0;
-    for (let b = binStart; b <= binEnd; b += 1) {
-      const v = freqData[b] / 255;
-      sum += v;
-      if (v > maxVal) maxVal = v;
-      count += 1;
-    }
-
-    const avg = count > 0 ? sum / count : 0;
-    const normX = x / denom;
-    // Slight high-shelf tilt so upper harmonics stay articulate across the width
-    const tilt = 0.88 + 0.36 * normX;
-    const combined = (avg * 0.65 + maxVal * 0.35) * tilt;
-    outBands[x] = Math.max(0.03, Math.min(1, combined));
-  }
 }
 
 function extractAudioWaveAndRms(timeData, outWave) {
@@ -1255,28 +1244,19 @@ function extractAudioWaveAndRms(timeData, outWave) {
 }
 
 function sampleLiveAudioFrame() {
-  if (audioEngine.lastBands.length !== scopeCols) {
+  if (audioEngine.lastWave.length !== scopeCols) {
     resizeScopeBuffers(scopeCols);
   }
 
   const isLive = Boolean(
     audioEngine.isPlaying &&
       audioEngine.analyser &&
-      audioEngine.freqData &&
       audioEngine.timeData &&
       audioEngine.ctx
   );
 
   if (isLive) {
-    audioEngine.analyser.getByteFrequencyData(audioEngine.freqData);
     audioEngine.analyser.getByteTimeDomainData(audioEngine.timeData);
-
-    extractAudioBands(
-      audioEngine.freqData,
-      audioEngine.ctx.sampleRate || 48000,
-      audioEngine.analyser.fftSize,
-      audioEngine.lastBands
-    );
 
     const rms = extractAudioWaveAndRms(audioEngine.timeData, audioEngine.lastWave);
     audioEngine.lastRms = rms;
@@ -1287,112 +1267,83 @@ function sampleLiveAudioFrame() {
   } else if (state.audioBlend > 0) {
     state.audioBlend = Math.max(0, state.audioBlend - 0.08);
     for (let x = 0; x < scopeCols; x += 1) {
-      audioEngine.lastBands[x] *= 0.86;
       audioEngine.lastWave[x] *= 0.86;
     }
     audioEngine.lastRms *= 0.86;
   }
 }
 
-function computeSpectrumTarget(x, denom, t, isInitialSeed) {
-  const normX = x / denom;
+function idleSpectrumLevel(band, t) {
+  const { position, seed, offset } = band;
+  const tilt = 0.065 * Math.exp(-(((position - 0.32) / 0.28) ** 2));
+  const slow = Math.sin(t * (0.42 + seed * 0.38) + offset * 6.28);
+  const fast = Math.sin(t * (1.15 + offset * 0.35) + seed * 6.28);
+  const swell = Math.max(0, Math.cos(t * 0.65 + offset * 13)) ** 8;
+  return Math.min(0.48, Math.max(0.1, 0.225 + tilt + 0.09 * slow + 0.055 * fast + 0.09 * swell));
+}
 
-  // Independent per-band hash seeds so adjacent bars never phase-couple into horizontal waves
-  const hashA = Math.abs(Math.sin(x * 127.1 + 311.7) * 43758.5453) % 1;
-  const hashB = Math.abs(Math.sin(x * 269.5 + 183.3) * 43758.5453) % 1;
+function liveSpectrumLevel(i, position) {
+  const { analyser, bins, bands } = spectrum;
+  const binHz = analyser.context.sampleRate / analyser.fftSize;
+  const ratio = Math.min(16000, analyser.context.sampleRate / 2) / 30;
+  const edge = (n) => Math.round((30 / binHz) * ratio ** (n / bands.length));
+  const start = edge(i);
+  const end = Math.max(start + 1, edge(i + 1));
 
-  // Spectral region envelopes (sub/kick, mid/body, high/air)
-  const subRegion = Math.exp(-Math.pow((normX - 0.12) / 0.16, 2));
-  const midRegion = Math.exp(-Math.pow((normX - 0.44) / 0.25, 2));
-  const highRegion = Math.exp(-Math.pow((normX - 0.80) / 0.22, 2));
-
-  // Kick pulse & snare/hi-hat rhythmic gates (strictly time-domain, no phaseX)
-  const kickPulse = Math.pow(0.5 + 0.5 * Math.sin(t * 2.2), 3);
-  const snarePulse = Math.pow(0.5 + 0.5 * Math.sin(t * 2.2 - Math.PI), 4);
-
-  // Per-band independent modulation with uncorrelated frequencies and phases
-  const osc1 = 0.5 + 0.5 * Math.sin(t * (1.4 + hashA * 3.1) + hashB * Math.PI * 2);
-  const osc2 = 0.5 + 0.5 * Math.cos(t * (2.7 + hashB * 4.2) + hashA * Math.PI * 2);
-  const jitter = isInitialSeed
-    ? 0.35 + 0.5 * hashA
-    : Math.random() < 0.22
-      ? 0.55 + 0.45 * Math.random()
-      : 0.18 + 0.42 * Math.random();
-
-  const subEnergy = subRegion * (0.34 + 0.58 * kickPulse) * (0.72 + 0.28 * osc1);
-  const midEnergy = midRegion * (0.20 + 0.42 * snarePulse + 0.26 * osc1) * (0.55 + 0.45 * jitter);
-  const highEnergy = highRegion * (0.12 + 0.46 * osc2) * (0.45 + 0.55 * jitter);
-  const floorNoise = 0.04 + 0.09 * osc1 * jitter;
-
-  return Math.max(0.04, Math.min(0.98, subEnergy + midEnergy + highEnergy + floorNoise));
+  // Average power per bin so broad treble bands do not dominate by bin count.
+  let power = 0;
+  for (let k = start; k < end; k += 1) power += 10 ** (bins[k] / 10);
+  const db = 10 * Math.log10(power / (end - start));
+  const drive = Math.max(0, (db + 78 + position * 12) / 52);
+  return 0.95 * Math.tanh(drive);
 }
 
 function buildSpectrumFrame(t, blend) {
-  const cols = scopeCols;
-  const denom = Math.max(1, cols - 1);
-  if (audioEngine.simBands.length !== cols) {
-    resizeScopeBuffers(cols);
-  }
+  const { cols, width, bands, analyser, bins } = spectrum;
+  const still = staticSpectrum();
+  if (still) t = 0;
+  const first = spectrum.phase < 0 || still;
+  const step = first || spectrum.phase !== t;
+  spectrum.phase = t;
+  const live = !still && audioEngine.isPlaying && analyser;
+  if (step && live) analyser.getFloatFrequencyData(bins);
 
-  const bands = new Array(cols);
+  const height = 9;
+  const rows = Array.from({ length: height }, () => Array(cols).fill(" "));
+  const inset = Math.floor((cols + 1 - bands.length * (width + 1)) / 2);
   let peak = 0;
-
-  const isFirstSeed = !audioEngine.simInitialized;
-  const shouldStep = isFirstSeed || t !== audioEngine.lastSimPhase;
-
-  if (shouldStep) {
-    audioEngine.lastSimPhase = t;
-    audioEngine.simInitialized = true;
-  }
-
-  for (let x = 0; x < cols; x += 1) {
-    if (shouldStep) {
-      const target = computeSpectrumTarget(x, denom, t, isFirstSeed);
-      if (isFirstSeed) {
-        audioEngine.simBands[x] = target;
-        audioEngine.simPeaks[x] = target;
+  bands.forEach((band, i) => {
+    if (step) {
+      const idle = idleSpectrumLevel(band, t);
+      const target = live ? idle * (1 - blend) + liveSpectrumLevel(i, band.position) * blend : idle;
+      const rate = first ? 1 : target > band.level ? 0.78 : 0.18;
+      band.level += (target - band.level) * rate;
+      if (first || band.level >= band.cap) {
+        band.cap = band.level;
+        band.hold = 4;
+        band.speed = 0;
+      } else if (band.hold > 0) {
+        band.hold -= 1;
       } else {
-        const current = audioEngine.simBands[x];
-        // Fast attack on rising transients, smooth exponential peak decay on fall
-        const nextLevel =
-          target > current
-            ? current + (target - current) * 0.62
-            : Math.max(target, current * 0.85);
-        audioEngine.simBands[x] = Math.max(0.04, Math.min(0.98, nextLevel));
-        audioEngine.simPeaks[x] = Math.max(
-          audioEngine.simBands[x],
-          audioEngine.simPeaks[x] * 0.92
-        );
+        band.speed += 0.009;
+        band.cap = Math.max(band.level, band.cap - band.speed);
       }
     }
 
-    const simLevel = audioEngine.simBands[x];
-    const liveLevel = x < audioEngine.lastBands.length ? audioEngine.lastBands[x] : 0;
-    const level =
-      blend > 0 ? simLevel * (1 - blend) + liveLevel * blend : simLevel;
-
-    bands[x] = level;
-    if (level > peak) peak = level;
-  }
-
-  const rows = [];
-  for (let row = SCOPE_ROWS - 1; row >= 0; row -= 1) {
-    let line = "";
-    for (let x = 0; x < cols; x += 1) {
-      const scaled = bands[x] * SCOPE_ROWS - row;
-      if (scaled >= 1) {
-        line += "█";
-      } else if (scaled <= 0) {
-        line += row === 0 ? "▁" : " ";
-      } else {
-        const idx = Math.max(1, Math.min(8, Math.round(scaled * 8)));
-        line += BAR_CHARS[idx];
-      }
+    peak = Math.max(peak, band.level);
+    const x = inset + i * (width + 1);
+    const body = Math.round(band.level * (height - 1));
+    for (let y = 0; y < body; y += 1) {
+      rows[y].fill(y < 2 ? "#" : y < 5 ? "=" : ":", x, x + width);
     }
-    rows.push(line);
-  }
+    if (band.cap > 0.04) {
+      rows[Math.round(band.cap * (height - 1))].fill("-", x, x + width);
+    }
+  });
 
-  return { text: rows.join("\n"), peak };
+  const lines = rows.reverse().map((row) => row.join(""));
+  lines.push("-".repeat(cols));
+  return { text: lines.join("\n"), peak };
 }
 
 function buildWaveFrame(t, blend) {
@@ -1555,7 +1506,16 @@ function renderAudioFrame() {
     result = buildSpectrumFrame(state.vizPhase, blend);
   }
 
-  canvas.textContent = result.text;
+  if (state.vizMode === "spectrum") {
+    let frame = canvas.firstElementChild;
+    if (!frame) {
+      frame = document.createElement("span");
+      canvas.replaceChildren(frame);
+    }
+    frame.textContent = result.text;
+  } else {
+    canvas.textContent = result.text;
+  }
 
   if (peakEl) {
     const simDb = 20 * Math.log10(Math.max(0.08, Math.min(0.988, result.peak)));
@@ -1567,7 +1527,16 @@ function renderAudioFrame() {
   }
 }
 
+function staticSpectrum() {
+  return state.vizMode === "spectrum" && REDUCED_MOTION_QUERY.matches;
+}
+
 function tickVisualizer(timestamp) {
+  if (staticSpectrum()) {
+    state.vizFrameId = null;
+    renderAudioFrame();
+    return;
+  }
   if (!state.vizRunning) {
     state.vizFrameId = null;
     return;
@@ -1584,6 +1553,7 @@ function tickVisualizer(timestamp) {
 }
 
 function startVisualizer() {
+  if (staticSpectrum()) return;
   if (state.vizFrameId !== null) return;
   state.vizLastTick = performance.now();
   state.vizFrameId = window.requestAnimationFrame(tickVisualizer);
@@ -1596,14 +1566,26 @@ function stopVisualizer() {
   }
 }
 
+function handleScopeResize() {
+  updateScopeColumns(false);
+}
+
 function initAudioVisualizer() {
+  resizeSpectrum(spectrum.cols);
+  REDUCED_MOTION_QUERY.addEventListener("change", () => {
+    if (state.vizMode !== "spectrum") return;
+    if (staticSpectrum()) stopVisualizer();
+    renderAudioFrame();
+    if (state.vizRunning) startVisualizer();
+  });
   document.querySelectorAll("[data-viz-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const nextMode = btn.getAttribute("data-viz-mode");
       if (!nextMode) return;
       state.vizMode = nextMode;
+      if (state.vizRunning) startVisualizer();
       updateAudioControlsUI();
-      renderAudioFrame();
+      updateScopeColumns(true);
     });
   });
 
@@ -1634,12 +1616,10 @@ function initAudioVisualizer() {
       if (scopeResizeObserver) {
         scopeResizeObserver.disconnect();
       }
-      scopeResizeObserver = new window.ResizeObserver(() => {
-        updateScopeColumns(false);
-      });
+      scopeResizeObserver = new window.ResizeObserver(handleScopeResize);
       scopeResizeObserver.observe(canvas);
     } else {
-      window.addEventListener("resize", () => updateScopeColumns(false));
+      window.addEventListener("resize", handleScopeResize);
     }
   }
 

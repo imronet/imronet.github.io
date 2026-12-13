@@ -1046,6 +1046,18 @@ dt {
   text-shadow: 0 0 10px rgba(255, 90, 58, 0.22);
 }
 
+.scope-canvas.mode-spectrum {
+  line-height: 0.9;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent-signal) 22%, transparent);
+}
+
+.scope-canvas.mode-spectrum > span {
+  display: block;
+  width: max-content;
+  transform-origin: left center;
+  transform: scaleX(var(--spectrum-scale, 1));
+}
+
 .scope-canvas.mode-wave {
   color: var(--text-primary);
   text-shadow: 0 0 8px rgba(237, 233, 221, 0.16);
