@@ -33,11 +33,31 @@ const COMMAND_ALIASES = {
   meow: "cat",
   pspsps: "cat",
   nfsmw: "blacklist",
+  "most wanted": "blacklist",
   m3gtr: "blacklist",
+  "gta 6": "gta6",
+  vice: "gta6",
+  "the sims": "sims",
+  thesims: "sims",
+  "theme default": "reset",
+  default: "reset",
   bass: "skrillex",
   career: "log",
   "100.9": "radio",
   funa: "wthail",
+};
+
+const EASTER_THEME_COMMANDS = {
+  blacklist: "nfsmw",
+  gta6: "gta6",
+  sims: "sims",
+  motherlode: "sims",
+};
+
+const EASTER_THEME_LABELS = {
+  nfsmw: "NFSMW",
+  gta6: "GTA6",
+  sims: "SIMS",
 };
 
 const EASTER_ACCENT_PREFIXES = [
@@ -49,6 +69,10 @@ const EASTER_ACCENT_PREFIXES = [
   "[MBTI",
   "[TELEMETRY",
   "[TELEMETRIA",
+  "[VICE.NET]",
+  "[PLUMBOB.UI]",
+  "[THEME",
+  "[TEMA",
   "> TUNING",
   "> [wtHAIL]",
 ];
@@ -57,6 +81,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const state = {
   lang: loadSavedLang(),
+  easterTheme: null,
   vizMode: "spectrum",
   vizRunning: !REDUCED_MOTION_QUERY.matches,
   vizPhase: 0,
@@ -189,6 +214,36 @@ function renderThemeIcon(svg, isLight) {
   svg.append(circle, rays);
 }
 
+function syncEasterThemeUI() {
+  const chip = document.getElementById("easter-theme-chip");
+  const chipLabel = document.getElementById("easter-theme-chip-label");
+  if (!chip || !chipLabel) return;
+
+  const activeTheme = state.easterTheme;
+  if (!activeTheme || !EASTER_THEME_LABELS[activeTheme]) {
+    chip.hidden = true;
+    return;
+  }
+
+  const topbarDict = SITE_CONFIG.i18n[state.lang].topbar;
+  chipLabel.textContent = `${topbarDict.easterThemePrefix} ${EASTER_THEME_LABELS[activeTheme]}`;
+  chip.setAttribute("aria-label", topbarDict.easterThemeResetAria);
+  chip.hidden = false;
+}
+
+function setEasterTheme(themeKey) {
+  if (!EASTER_THEME_LABELS[themeKey]) return;
+  state.easterTheme = themeKey;
+  document.documentElement.setAttribute("data-easter-theme", themeKey);
+  syncThemeUI();
+}
+
+function clearEasterTheme() {
+  state.easterTheme = null;
+  document.documentElement.removeAttribute("data-easter-theme");
+  syncThemeUI();
+}
+
 function syncThemeUI() {
   const current = cardsPrefs ? cardsPrefs.get() : { theme: "dark" };
   const isLight = current.theme === "light";
@@ -196,7 +251,11 @@ function syncThemeUI() {
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", isLight ? "#F6F4EE" : "#000000");
+    const computedBg = window
+      .getComputedStyle(document.documentElement)
+      .getPropertyValue("--cards-bg-canvas")
+      .trim();
+    metaTheme.setAttribute("content", computedBg || (isLight ? "#F6F4EE" : "#000000"));
   }
 
   const toggleBtn = document.getElementById("theme-toggle");
@@ -216,6 +275,8 @@ function syncThemeUI() {
   if (toggleIcon) {
     renderThemeIcon(toggleIcon, isLight);
   }
+
+  syncEasterThemeUI();
 }
 
 function initThemePreferences() {
@@ -250,6 +311,13 @@ function initThemePreferences() {
       const nextTheme = cardsPrefs.get().theme === "light" ? "dark" : "light";
       cardsPrefs.set({ theme: nextTheme });
       syncThemeUI();
+    });
+  }
+
+  const easterChip = document.getElementById("easter-theme-chip");
+  if (easterChip) {
+    easterChip.addEventListener("click", () => {
+      clearEasterTheme();
     });
   }
 
@@ -2524,11 +2592,18 @@ function resetBootBanner(targetOutput = null) {
   }
 }
 
+function normalizeCommandInput(rawInput) {
+  return String(rawInput || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 function executeCommand(rawInput) {
-  const trimmed = rawInput.trim();
+  const trimmed = String(rawInput || "").trim();
   if (!trimmed) return;
 
-  const cmd = trimmed.toLowerCase();
+  const cmd = normalizeCommandInput(trimmed);
   const consoleDict = SITE_CONFIG.i18n[state.lang].console;
 
   if (state.cmdHistory[state.cmdHistory.length - 1] !== trimmed) {
@@ -2545,8 +2620,26 @@ function executeCommand(rawInput) {
   appendCommandEcho(trimmed);
 
   const resolvedCmd = COMMAND_ALIASES[cmd] || cmd;
+
+  if (resolvedCmd === "reset") {
+    const hadEasterTheme = Boolean(state.easterTheme);
+    clearEasterTheme();
+    const lines = hadEasterTheme
+      ? consoleDict.commands.reset
+      : consoleDict.commands.resetAlreadyDefault;
+    lines.forEach((line) => {
+      appendTerminalLine(line, hadEasterTheme ? "accent" : "system");
+    });
+    return;
+  }
+
   const responseLines = consoleDict.commands[resolvedCmd];
   if (responseLines) {
+    const easterTheme = EASTER_THEME_COMMANDS[resolvedCmd];
+    if (easterTheme) {
+      setEasterTheme(easterTheme);
+    }
+
     responseLines.forEach((line, idx) => {
       if (resolvedCmd === "cat" && idx < responseLines.length - 1) {
         appendTerminalLine(line, "ascii");
@@ -2557,6 +2650,14 @@ function executeCommand(rawInput) {
         EASTER_ACCENT_PREFIXES.some((prefix) => line.startsWith(prefix));
       appendTerminalLine(line, isAccentLine ? "accent" : "");
     });
+
+    if (
+      easterTheme &&
+      (resolvedCmd === "blacklist" || resolvedCmd === "motherlode") &&
+      consoleDict.themeActivated?.[easterTheme]
+    ) {
+      appendTerminalLine(consoleDict.themeActivated[easterTheme], "accent");
+    }
   } else {
     appendTerminalLine(`${consoleDict.unknownPrefix} ${trimmed}`, "error");
     appendTerminalLine(consoleDict.unknownHint, "system");
