@@ -1,10 +1,15 @@
 /**
  * ============================================================================
  * IM.RONET.SITE // INTERACTIVE TELEMETRY & UI ENGINE
- * Pure ES6+ Vanilla JS -- Zero external dependencies
+ * Pure ES6+ Vanilla JS on C.A.R.D.S. v1.2.2 (@cards/vanilla + @cards/core)
  * ============================================================================
  */
 
+import {
+  attachTooltip,
+  createCardsPreferences,
+  mountCard,
+} from "./vendor/cards/vanilla/index.js";
 import { SITE_CONFIG } from "./data.js";
 
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -48,6 +53,8 @@ const EASTER_ACCENT_PREFIXES = [
   "> [wtHAIL]",
 ];
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 const state = {
   lang: loadSavedLang(),
   vizMode: "spectrum",
@@ -57,6 +64,8 @@ const state = {
   vizLastTick: 0,
   cmdHistory: [],
   cmdHistoryIdx: -1,
+  consoleEntries: [],
+  consoleDirty: false,
   nowPlaying: {
     isPlaying: false,
     title: "",
@@ -69,6 +78,19 @@ const state = {
   deckStatusKey: "stateReady",
   audioBlend: 0,
 };
+
+const cardHandles = {
+  about: null,
+  audio: null,
+  projects: [],
+  serviceLog: null,
+  console: null,
+  toolbox: null,
+  directory: null,
+};
+
+let cardsPrefs = null;
+let dossierTooltips = [];
 
 /* ============================================================================
    HELPERS
@@ -109,9 +131,8 @@ function formatTrackTime(seconds) {
   return `${mins}:${secs}`;
 }
 
-function createArrowSvg(className = "icon-svg") {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
+function createSvgIcon(pathD, className = "icon-svg", id = "") {
+  const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", className);
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("fill", "none");
@@ -119,11 +140,120 @@ function createArrowSvg(className = "icon-svg") {
   svg.setAttribute("stroke-width", "1.5");
   svg.setAttribute("stroke-linecap", "square");
   svg.setAttribute("aria-hidden", "true");
+  if (id) svg.id = id;
 
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", "M5 11 11 5M6 5h5v5");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", pathD);
   svg.appendChild(path);
   return svg;
+}
+
+function createArrowSvg(className = "icon-svg") {
+  return createSvgIcon("M5 11 11 5M6 5h5v5", className);
+}
+
+function localizedPair(getter) {
+  return {
+    en: getter(SITE_CONFIG.i18n.en),
+    es: getter(SITE_CONFIG.i18n.es),
+  };
+}
+
+/* ============================================================================
+   THEME PREFERENCES (C.A.R.D.S. createCardsPreferences + ZERO-FOUC SYNC)
+   ============================================================================ */
+
+function renderThemeIcon(svg, isLight) {
+  if (!svg) return;
+  svg.replaceChildren();
+
+  if (isLight) {
+    // Moon glyph indicates switching back to dark / currently light
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M12.5 9.8A5.25 5.25 0 0 1 6.2 3.5a5.5 5.5 0 1 0 6.3 6.3Z");
+    svg.appendChild(path);
+    return;
+  }
+
+  // Sun glyph
+  const circle = document.createElementNS(SVG_NS, "circle");
+  circle.setAttribute("cx", "8");
+  circle.setAttribute("cy", "8");
+  circle.setAttribute("r", "3");
+
+  const rays = document.createElementNS(SVG_NS, "path");
+  rays.setAttribute(
+    "d",
+    "M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35 3.6 12.4"
+  );
+  svg.append(circle, rays);
+}
+
+function syncThemeUI() {
+  const current = cardsPrefs ? cardsPrefs.get() : { theme: "dark" };
+  const isLight = current.theme === "light";
+  const topbarDict = SITE_CONFIG.i18n[state.lang].topbar;
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", isLight ? "#F6F4EE" : "#000000");
+  }
+
+  const toggleBtn = document.getElementById("theme-toggle");
+  const toggleLabel = document.getElementById("theme-toggle-label");
+  const toggleIcon = document.getElementById("theme-toggle-icon");
+
+  if (toggleBtn) {
+    toggleBtn.setAttribute("aria-pressed", String(isLight));
+    toggleBtn.setAttribute(
+      "aria-label",
+      isLight ? topbarDict.themeToDarkAria : topbarDict.themeToLightAria
+    );
+  }
+  if (toggleLabel) {
+    toggleLabel.textContent = isLight ? topbarDict.themeLight : topbarDict.themeDark;
+  }
+  if (toggleIcon) {
+    renderThemeIcon(toggleIcon, isLight);
+  }
+}
+
+function initThemePreferences() {
+  cardsPrefs = createCardsPreferences(document.documentElement, {
+    storageKey: "cards.preferences",
+    defaults: {
+      theme: "dark",
+      accent: "signal",
+      density: "comfortable",
+      canvas: "contained",
+    },
+  });
+
+  // Always keep accent/density/canvas locked to Mythic Signal 02 contained layout
+  const current = cardsPrefs.get();
+  if (
+    current.accent !== "signal" ||
+    current.density !== "comfortable" ||
+    current.canvas !== "contained"
+  ) {
+    cardsPrefs.set({
+      theme: current.theme,
+      accent: "signal",
+      density: "comfortable",
+      canvas: "contained",
+    });
+  }
+
+  const toggleBtn = document.getElementById("theme-toggle");
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", () => {
+      const nextTheme = cardsPrefs.get().theme === "light" ? "dark" : "light";
+      cardsPrefs.set({ theme: nextTheme });
+      syncThemeUI();
+    });
+  }
+
+  syncThemeUI();
 }
 
 /* ============================================================================
@@ -302,7 +432,6 @@ function decodeAsciiElement(el, targetText, durationMs = 600) {
         continue;
       }
 
-      // Stagger character lock-in smoothly across the block
       const charThreshold = (i / total) * 0.72;
       if (progress >= charThreshold + 0.28 || progress === 1) {
         out += ch;
@@ -334,7 +463,7 @@ function initHeroAscii() {
 }
 
 /* ============================================================================
-   RENDERERS (Driven by centralized SITE_CONFIG for instant EN/ES toggle)
+   STATIC I18N, HERO META, TICKER & FOOTER
    ============================================================================ */
 
 function renderStaticI18n(lang) {
@@ -369,16 +498,7 @@ function renderStaticI18n(lang) {
     });
   }
 
-  const terminalInput = document.getElementById("terminal-input");
-  if (terminalInput) {
-    terminalInput.setAttribute("placeholder", dict.console.placeholder);
-    terminalInput.setAttribute("aria-label", dict.console.inputAria);
-  }
-
-  const scopeControls = document.querySelector(".scope-controls");
-  if (scopeControls) {
-    scopeControls.setAttribute("aria-label", dict.audio.controlsAria);
-  }
+  syncThemeUI();
 }
 
 function renderHeroMeta(lang) {
@@ -411,12 +531,8 @@ function renderTicker(lang) {
   const track = document.getElementById("ticker-track");
   if (!track || !tickerDict) return;
 
-  if (section) {
-    section.setAttribute("aria-label", tickerDict.ariaLabel);
-  }
-  if (viewport) {
-    viewport.setAttribute("aria-label", tickerDict.ariaLabel);
-  }
+  if (section) section.setAttribute("aria-label", tickerDict.ariaLabel);
+  if (viewport) viewport.setAttribute("aria-label", tickerDict.ariaLabel);
 
   const buildGroup = (isDuplicate) => {
     const group = document.createElement("ul");
@@ -448,375 +564,6 @@ function renderTicker(lang) {
   track.replaceChildren(buildGroup(false), buildGroup(true));
 }
 
-function renderAbout(lang) {
-  const aboutDict = SITE_CONFIG.i18n[lang].about;
-  const dossierGrid = document.getElementById("subject-dossier-grid");
-  const body = document.getElementById("about-body");
-  const offscreen = document.getElementById("offscreen-list");
-
-  if (dossierGrid && Array.isArray(aboutDict.dossier)) {
-    dossierGrid.replaceChildren();
-    aboutDict.dossier.forEach(({ key, value, tooltip }) => {
-      const cell = document.createElement("div");
-      cell.className = "dossier-cell";
-
-      const dt = document.createElement("dt");
-      dt.className = "dossier-key";
-      dt.textContent = key;
-
-      const dd = document.createElement("dd");
-      dd.className = "dossier-val";
-
-      if (tooltip) {
-        const hint = document.createElement("span");
-        hint.className = "dossier-val-hint";
-        hint.title = tooltip;
-        hint.tabIndex = 0;
-        hint.setAttribute("aria-label", `${value} (${tooltip})`);
-        hint.textContent = value;
-        dd.appendChild(hint);
-      } else {
-        dd.textContent = value;
-      }
-
-      cell.append(dt, dd);
-      dossierGrid.appendChild(cell);
-    });
-  }
-
-  if (body) {
-    body.replaceChildren();
-    aboutDict.paragraphs.forEach((text) => {
-      const p = document.createElement("p");
-      p.textContent = text;
-      body.appendChild(p);
-    });
-  }
-
-  if (offscreen) {
-    offscreen.replaceChildren();
-    aboutDict.offscreenItems.forEach((label) => {
-      const li = document.createElement("li");
-      li.className = "offscreen-tag";
-      li.textContent = label;
-      offscreen.appendChild(li);
-    });
-  }
-}
-
-function renderMusicLinks() {
-  const list = document.getElementById("music-links-list");
-  if (!list) return;
-
-  list.replaceChildren();
-  SITE_CONFIG.musicLinks.forEach((item) => {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.className = "music-link";
-    a.href = item.url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.setAttribute("aria-label", `${item.label} -- Ronet`);
-
-    const span = document.createElement("span");
-    span.textContent = item.label;
-
-    a.append(span, createArrowSvg());
-    li.appendChild(a);
-    list.appendChild(li);
-  });
-}
-
-function renderProjects(lang) {
-  const grid = document.getElementById("projects-grid");
-  if (!grid) return;
-
-  const projectsDict = SITE_CONFIG.i18n[lang].projects;
-  grid.replaceChildren();
-
-  SITE_CONFIG.projects.forEach((project, idx) => {
-    const hasLive = Boolean(project.liveUrl);
-    const card = document.createElement(hasLive ? "article" : "a");
-    if (!hasLive) {
-      card.href = project.url;
-      card.target = "_blank";
-      card.rel = "noopener noreferrer";
-    }
-
-    let layoutClass = "is-third";
-    if (project.featured) {
-      layoutClass = "is-featured";
-    } else if (idx === 1) {
-      layoutClass = "is-sidekick";
-    }
-    card.className = `project-card ${layoutClass}`;
-
-    // Top row: index + flagship/secondary badge + arrow
-    const top = document.createElement("div");
-    top.className = "project-top";
-
-    const metaLeft = document.createElement("div");
-    metaLeft.className = "project-meta-left";
-
-    const indexEl = document.createElement("span");
-    indexEl.className = "project-idx";
-    indexEl.textContent = `[${project.index}]`;
-    metaLeft.appendChild(indexEl);
-
-    if (project.badge && project.badge[lang]) {
-      const badge = document.createElement("span");
-      badge.className = project.featured ? "flagship-badge" : "project-badge";
-      badge.textContent = project.badge[lang];
-      metaLeft.appendChild(badge);
-    }
-
-    if (hasLive) {
-      const topLink = document.createElement("a");
-      topLink.href = project.liveUrl;
-      topLink.target = "_blank";
-      topLink.rel = "noopener noreferrer";
-      topLink.className = "project-top-link";
-      topLink.setAttribute("aria-label", `${project.name} (${projectsDict.viewLive})`);
-      topLink.appendChild(createArrowSvg("icon-svg project-arrow"));
-      top.append(metaLeft, topLink);
-    } else {
-      top.append(metaLeft, createArrowSvg("icon-svg project-arrow"));
-    }
-
-    // Title + repo path
-    const headingGroup = document.createElement("div");
-    const nameEl = document.createElement("h3");
-    nameEl.className = "project-name";
-    nameEl.textContent = project.name;
-
-    const repoEl = document.createElement("p");
-    repoEl.className = "project-repo";
-    repoEl.textContent = project.repoLabel;
-
-    headingGroup.append(nameEl, repoEl);
-
-    // Description
-    const summaryEl = document.createElement("p");
-    summaryEl.className = "project-summary";
-    summaryEl.textContent = project.summary[lang];
-
-    card.append(top, headingGroup, summaryEl);
-
-    // Optional highlights strip for flagship
-    if (project.highlights && project.highlights[lang]) {
-      const hlList = document.createElement("ul");
-      hlList.className = "project-highlights";
-      project.highlights[lang].forEach((entry) => {
-        const li = document.createElement("li");
-        li.className = "project-highlight-item";
-        li.textContent = entry;
-        hlList.appendChild(li);
-      });
-      card.appendChild(hlList);
-    }
-
-    // Footer: stack pills + inspect CTA
-    const footer = document.createElement("div");
-    footer.className = "project-footer";
-
-    const stackList = document.createElement("ul");
-    stackList.className = "project-stack";
-    project.stack.forEach((tech) => {
-      const li = document.createElement("li");
-      li.className = "stack-pill";
-      li.textContent = tech;
-      stackList.appendChild(li);
-    });
-
-    if (hasLive) {
-      const actions = document.createElement("div");
-      actions.className = "project-actions";
-
-      const liveLink = document.createElement("a");
-      liveLink.className = "project-cta project-cta-live";
-      liveLink.href = project.liveUrl;
-      liveLink.target = "_blank";
-      liveLink.rel = "noopener noreferrer";
-      liveLink.textContent = projectsDict.viewLive;
-
-      const repoLink = document.createElement("a");
-      repoLink.className = "project-cta";
-      repoLink.href = project.url;
-      repoLink.target = "_blank";
-      repoLink.rel = "noopener noreferrer";
-      repoLink.textContent = projectsDict.viewRepo;
-
-      actions.append(liveLink, repoLink);
-      footer.append(stackList, actions);
-    } else {
-      const cta = document.createElement("span");
-      cta.className = "project-cta";
-      cta.textContent = projectsDict.viewRepo;
-
-      footer.append(stackList, cta);
-    }
-    card.appendChild(footer);
-
-    grid.appendChild(card);
-  });
-}
-
-function renderServiceLog(lang) {
-  const list = document.getElementById("service-log-list");
-  if (!list || !Array.isArray(SITE_CONFIG.serviceLog)) return;
-
-  const logDict = SITE_CONFIG.i18n[lang].serviceLog;
-  if (logDict?.listAria) {
-    list.setAttribute("aria-label", logDict.listAria);
-  }
-
-  list.replaceChildren();
-  SITE_CONFIG.serviceLog.forEach((entry) => {
-    const row = document.createElement("li");
-    row.className = entry.current ? "service-log-row is-current" : "service-log-row";
-
-    const periodCol = document.createElement("div");
-    periodCol.className = "service-log-period-col tabular-nums";
-
-    const indicator = document.createElement("span");
-    indicator.className = "service-log-indicator";
-    indicator.setAttribute("aria-hidden", "true");
-
-    const periodText = document.createElement("span");
-    periodText.className = "service-log-period";
-    periodText.textContent = entry.period;
-    if (entry.current && logDict?.currentAria) {
-      periodText.setAttribute("aria-label", `${entry.period} (${logDict.currentAria})`);
-    }
-
-    periodCol.append(indicator, periodText);
-
-    const body = document.createElement("div");
-    body.className = "service-log-body";
-
-    const meta = document.createElement("div");
-    meta.className = "service-log-meta";
-
-    const company = document.createElement("span");
-    company.className = "service-log-company";
-    company.textContent = entry.company;
-
-    const sep = document.createElement("span");
-    sep.className = "service-log-sep";
-    sep.setAttribute("aria-hidden", "true");
-    sep.textContent = "//";
-
-    const role = document.createElement("span");
-    role.className = "service-log-role";
-    role.textContent = entry.role;
-
-    meta.append(company, sep, role);
-
-    const desc = document.createElement("p");
-    desc.className = "service-log-desc";
-    desc.textContent = entry.summary[lang];
-
-    body.append(meta, desc);
-    row.append(periodCol, body);
-    list.appendChild(row);
-  });
-}
-
-function renderToolbox(lang) {
-  const container = document.getElementById("toolbox-groups");
-  if (!container) return;
-
-  container.replaceChildren();
-  SITE_CONFIG.toolbox.forEach((group) => {
-    const section = document.createElement("div");
-    section.className = "toolbox-group";
-
-    const heading = document.createElement("h3");
-    heading.className = "toolbox-group-title";
-    heading.textContent = group.title[lang];
-
-    const list = document.createElement("ul");
-    list.className = "toolbox-tag-list";
-
-    group.items.forEach((item) => {
-      const li = document.createElement("li");
-      li.className = "toolbox-tag";
-
-      const nameSpan = document.createElement("span");
-      nameSpan.textContent = item.name;
-      li.appendChild(nameSpan);
-
-      if (item.note && item.note[lang]) {
-        const noteSpan = document.createElement("span");
-        noteSpan.className = "toolbox-note";
-        noteSpan.textContent = `[${item.note[lang]}]`;
-        li.appendChild(noteSpan);
-      }
-
-      list.appendChild(li);
-    });
-
-    section.append(heading, list);
-    container.appendChild(section);
-  });
-}
-
-function renderDirectory(lang) {
-  const grid = document.getElementById("directory-grid");
-  if (!grid || !Array.isArray(SITE_CONFIG.directoryGroups)) return;
-
-  grid.replaceChildren();
-  SITE_CONFIG.directoryGroups.forEach((group) => {
-    const column = document.createElement("div");
-    column.className = "directory-group";
-
-    const header = document.createElement("div");
-    header.className = "directory-group-header";
-
-    const title = document.createElement("h3");
-    title.className = "directory-group-title";
-    title.textContent = group.title[lang];
-
-    const count = document.createElement("span");
-    count.className = "directory-group-count";
-    count.textContent = `[${String(group.items.length).padStart(2, "0")}]`;
-
-    header.append(title, count);
-
-    const list = document.createElement("ul");
-    list.className = "directory-list";
-
-    group.items.forEach((item) => {
-      const li = document.createElement("li");
-      const a = document.createElement("a");
-      a.className = "directory-row";
-      a.href = item.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.setAttribute("aria-label", `${item.name} (${item.handle})`);
-
-      const platform = document.createElement("span");
-      platform.className = "directory-platform";
-      platform.textContent = item.name;
-
-      const right = document.createElement("span");
-      right.className = "directory-row-right";
-
-      const handle = document.createElement("span");
-      handle.className = "directory-handle";
-      handle.textContent = item.handle;
-
-      right.append(handle, createArrowSvg("icon-svg directory-arrow"));
-      a.append(platform, right);
-      li.appendChild(a);
-      list.appendChild(li);
-    });
-
-    column.append(header, list);
-    grid.appendChild(column);
-  });
-}
-
 function renderFooterLinks() {
   const gh = document.getElementById("footer-github");
   const li = document.getElementById("footer-linkedin");
@@ -828,7 +575,140 @@ function renderFooterLinks() {
 }
 
 /* ============================================================================
-   SIGNAL // AUDIO ASCII OSCILLOSCOPE, WEB AUDIO ANALYSER & PREVIEW DECK
+   CARD 01: ABOUT & SUBJECT // FILE DOSSIER (@cards/vanilla dossier archetype)
+   ============================================================================ */
+
+function buildAboutSpec() {
+  const enAbout = SITE_CONFIG.i18n.en.about;
+  const esAbout = SITE_CONFIG.i18n.es.about;
+
+  const fields = enAbout.dossier.map((enItem, idx) => {
+    const esItem = esAbout.dossier[idx] || enItem;
+    return {
+      key: { en: enItem.key, es: esItem.key },
+      value: { en: enItem.value, es: esItem.value },
+      mono: true,
+    };
+  });
+
+  return {
+    id: "about-dossier",
+    type: "dossier",
+    header: {
+      kicker: {
+        en: `${enAbout.index} // ${enAbout.kicker}`,
+        es: `${esAbout.index} // ${esAbout.kicker}`,
+      },
+      title: { en: enAbout.title, es: esAbout.title },
+      badge: {
+        label: { en: enAbout.statusTag, es: esAbout.statusTag },
+        variant: "neutral",
+      },
+    },
+    metaStrip: [
+      {
+        label: { en: enAbout.dossierLabel, es: esAbout.dossierLabel },
+        value: { en: enAbout.dossierCode, es: esAbout.dossierCode },
+        accent: true,
+      },
+      {
+        label: "LANG",
+        value: "ES // EN C1-C2",
+      },
+    ],
+    fields,
+    slots: {
+      "body-inject": "about-narrative",
+    },
+  };
+}
+
+function mountAboutNarrativeSlot(container) {
+  const aboutDict = SITE_CONFIG.i18n[state.lang].about;
+  const wrap = document.createElement("div");
+  wrap.className = "about-slot-body";
+
+  const copy = document.createElement("div");
+  copy.className = "about-copy";
+  aboutDict.paragraphs.forEach((text) => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    copy.appendChild(p);
+  });
+
+  const offscreen = document.createElement("div");
+  offscreen.className = "offscreen-strip";
+
+  const label = document.createElement("span");
+  label.className = "cards-card__kicker";
+  label.textContent = aboutDict.offscreenLabel;
+
+  const chipList = document.createElement("ul");
+  chipList.className = "cards-chip-list";
+  aboutDict.offscreenItems.forEach((item) => {
+    const li = document.createElement("li");
+    li.className = "cards-chip offscreen-chip";
+    li.textContent = item;
+    chipList.appendChild(li);
+  });
+
+  offscreen.append(label, chipList);
+  wrap.append(copy, offscreen);
+  container.appendChild(wrap);
+}
+
+function clearDossierTooltips() {
+  dossierTooltips.forEach((tip) => tip.destroy());
+  dossierTooltips = [];
+}
+
+function enhanceDossierTooltips(cardEl, lang) {
+  clearDossierTooltips();
+  if (!cardEl) return;
+
+  const entries = SITE_CONFIG.i18n[lang].about.dossier;
+  const values = cardEl.querySelectorAll(".cards-dossier__value");
+
+  entries.forEach((entry, idx) => {
+    if (!entry.tooltip) return;
+    const dd = values[idx];
+    if (!dd) return;
+
+    const hint = document.createElement("span");
+    hint.className = "dossier-val-hint";
+    hint.tabIndex = 0;
+    hint.textContent = entry.value;
+    hint.setAttribute("aria-label", `${entry.value} (${entry.tooltip})`);
+    dd.replaceChildren(hint);
+
+    dossierTooltips.push(attachTooltip(hint, entry.tooltip));
+  });
+}
+
+function renderAboutCard(lang) {
+  const host = document.getElementById("slot-card-about");
+  if (!host) return;
+
+  const spec = buildAboutSpec();
+  const opts = {
+    locale: lang,
+    fallbackLocale: "en",
+    slots: {
+      "about-dossier:about-narrative": mountAboutNarrativeSlot,
+    },
+  };
+
+  if (cardHandles.about) {
+    cardHandles.about.update(spec, opts);
+  } else {
+    cardHandles.about = mountCard(host, spec, opts);
+  }
+
+  enhanceDossierTooltips(cardHandles.about.element, lang);
+}
+
+/* ============================================================================
+   CARD 02: SIGNAL // AUDIO (C.A.R.D.S. named body-inject slot + 50f1a54 ASCII)
    ============================================================================ */
 
 const SCOPE_DEFAULT_COLS = 34;
@@ -1079,7 +959,6 @@ async function retryTrackWithBrowserLookup(trackId) {
 
   audioEngine.previewUrls.set(trackId, previewUrl);
 
-  // Ensure user hasn't switched tracks while lookup was in flight
   const activeTrack = getActiveTrack();
   const activeId =
     activeTrack && typeof activeTrack.id === "string" ? activeTrack.id.trim() : "";
@@ -1222,7 +1101,6 @@ function extractAudioWaveAndRms(timeData, outWave) {
   }
   const rms = Math.sqrt(sumSq / len);
 
-  // Locate a rising zero-crossing trigger in the first half for a steady trace
   let trigger = 0;
   const searchLimit = Math.floor(len * 0.5);
   for (let i = 1; i < searchLimit; i += 1) {
@@ -1360,7 +1238,7 @@ function buildWaveFrame(t, blend) {
     const carrier = Math.sin(nx * Math.PI * 4 + t * 2.4);
     const harmonic = 0.42 * Math.sin(nx * Math.PI * 9 - t * 3.7);
     const mod = 0.72 + 0.28 * Math.sin(t * 1.1);
-    const simVal = ((carrier + harmonic) / 1.42) * mod; // -1..1
+    const simVal = ((carrier + harmonic) / 1.42) * mod;
     const liveSample = x < audioEngine.lastWave.length ? audioEngine.lastWave[x] : 0;
     const val =
       blend > 0 ? simVal * (1 - blend) + liveSample * blend : simVal;
@@ -1370,7 +1248,6 @@ function buildWaveFrame(t, blend) {
     const yFloat = (1 - (val * 0.5 + 0.5)) * (SCOPE_ROWS - 1);
     const y = Math.max(0, Math.min(SCOPE_ROWS - 1, Math.round(yFloat)));
 
-    // Differentiate crest, trough, and slope with clean ASCII symbols
     const slope = x === 0 ? 0 : val - prevSample;
     prevSample = val;
 
@@ -1390,7 +1267,6 @@ function buildNoiseFrame(t, blend) {
   const rows = [];
   let peak = 0;
 
-  // Modulate noise texture energy by live RMS level when audio is active
   const audioEnergy = Math.max(0.18, Math.min(1.35, 0.22 + audioEngine.lastRms * 2.9));
   const energyScale = blend > 0 ? 1 * (1 - blend) + audioEnergy * blend : 1;
 
@@ -1440,6 +1316,11 @@ function updateAudioControlsUI() {
   const modeReadout = document.getElementById("scope-mode-readout");
   const sourceReadout = document.getElementById("scope-source-readout");
   const canvas = document.getElementById("audio-visualizer");
+  const scopeControls = document.querySelector(".scope-controls");
+
+  if (scopeControls) {
+    scopeControls.setAttribute("aria-label", dict.controlsAria);
+  }
 
   if (statusBadge) {
     if (!state.vizRunning) {
@@ -1483,9 +1364,13 @@ function updateAudioControlsUI() {
   }
 
   document.querySelectorAll("[data-viz-mode]").forEach((btn) => {
-    const isActive = btn.getAttribute("data-viz-mode") === state.vizMode;
+    const mode = btn.getAttribute("data-viz-mode");
+    const isActive = mode === state.vizMode;
     btn.classList.toggle("is-active", isActive);
     btn.setAttribute("aria-pressed", String(isActive));
+    if (mode && dict.modes[mode]) {
+      btn.textContent = dict.modes[mode];
+    }
   });
 }
 
@@ -1570,77 +1455,13 @@ function handleScopeResize() {
   updateScopeColumns(false);
 }
 
-function initAudioVisualizer() {
-  resizeSpectrum(spectrum.cols);
-  REDUCED_MOTION_QUERY.addEventListener("change", () => {
-    if (state.vizMode !== "spectrum") return;
-    if (staticSpectrum()) stopVisualizer();
-    renderAudioFrame();
-    if (state.vizRunning) startVisualizer();
-  });
-  document.querySelectorAll("[data-viz-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextMode = btn.getAttribute("data-viz-mode");
-      if (!nextMode) return;
-      state.vizMode = nextMode;
-      if (state.vizRunning) startVisualizer();
-      updateAudioControlsUI();
-      updateScopeColumns(true);
-    });
-  });
-
-  const toggleBtn = document.getElementById("viz-toggle");
-  if (toggleBtn) {
-    toggleBtn.addEventListener("click", () => {
-      state.vizRunning = !state.vizRunning;
-      updateAudioControlsUI();
-      if (state.vizRunning) {
-        startVisualizer();
-      } else {
-        stopVisualizer();
-      }
-    });
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      stopVisualizer();
-    } else if (state.vizRunning) {
-      startVisualizer();
-    }
-  });
-
-  const canvas = document.getElementById("audio-visualizer");
-  if (canvas) {
-    if (typeof window.ResizeObserver === "function") {
-      if (scopeResizeObserver) {
-        scopeResizeObserver.disconnect();
-      }
-      scopeResizeObserver = new window.ResizeObserver(handleScopeResize);
-      scopeResizeObserver.observe(canvas);
-    } else {
-      window.addEventListener("resize", handleScopeResize);
-    }
-  }
-
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => updateScopeColumns(false));
-  }
-
-  updateAudioControlsUI();
-  updateScopeColumns(true);
-  if (state.vizRunning) {
-    startVisualizer();
-  }
-}
-
-/* ============================================================================
-   AUDIO PREVIEW MINI-DECK (30s Previews via Worker + Web Audio AnalyserNode)
-   ============================================================================ */
+/* --- Audio Preview Mini-Deck --- */
 
 function getActiveTrack() {
   if (!state.tracks.length) return null;
-  const idx = ((state.activeTrackIdx % state.tracks.length) + state.tracks.length) % state.tracks.length;
+  const idx =
+    ((state.activeTrackIdx % state.tracks.length) + state.tracks.length) %
+    state.tracks.length;
   state.activeTrackIdx = idx;
   return state.tracks[idx];
 }
@@ -1657,12 +1478,8 @@ function updateDeckProgress() {
   const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
   const formatted = `${formatTrackTime(current)} / ${formatTrackTime(duration)}`;
 
-  if (timeEl) {
-    timeEl.textContent = formatted;
-  }
-  if (fillEl) {
-    fillEl.style.width = `${pct.toFixed(2)}%`;
-  }
+  if (timeEl) timeEl.textContent = formatted;
+  if (fillEl) fillEl.style.width = `${pct.toFixed(2)}%`;
   if (barEl) {
     barEl.classList.toggle("is-disabled", !hasRealDuration);
     barEl.setAttribute("aria-valuemax", String(Math.round(duration)));
@@ -1984,62 +1801,680 @@ async function hydrateTrackMetadata() {
   }
 }
 
-function initAudioDeck() {
-  const prevBtn = document.getElementById("deck-prev-btn");
-  const playBtn = document.getElementById("deck-play-btn");
-  const nextBtn = document.getElementById("deck-next-btn");
-  const progressBar = document.getElementById("deck-progress-bar");
+function buildAudioSpec() {
+  const enAudio = SITE_CONFIG.i18n.en.audio;
+  const esAudio = SITE_CONFIG.i18n.es.audio;
 
-  if (prevBtn) {
-    prevBtn.addEventListener("click", () => stepTrack(-1));
-  }
-  if (playBtn) {
-    playBtn.addEventListener("click", () => toggleDeckPlayback());
-  }
-  if (nextBtn) {
-    nextBtn.addEventListener("click", () => stepTrack(1));
-  }
+  return {
+    id: "signal-audio",
+    type: "telemetry",
+    tone: "elevated",
+    header: {
+      kicker: {
+        en: `${enAudio.index} // ${enAudio.kicker}`,
+        es: `${esAudio.index} // ${esAudio.kicker}`,
+      },
+      title: { en: enAudio.title, es: esAudio.title },
+    },
+    slots: {
+      "header-actions": "audio-status",
+      "body-inject": "audio-oscilloscope",
+    },
+  };
+}
 
-  if (progressBar) {
-    progressBar.addEventListener("click", (event) => {
-      const rect = progressBar.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      seekDeckToRatio((event.clientX - rect.left) / rect.width);
+function mountAudioStatusSlot(container) {
+  const badge = document.createElement("span");
+  badge.id = "audio-status-badge";
+  badge.className = "audio-state-readout tabular-nums";
+  badge.textContent = SITE_CONFIG.i18n[state.lang].audio.statusLive;
+  container.appendChild(badge);
+}
+
+function mountAudioOscilloscopeSlot(container) {
+  const audioDict = SITE_CONFIG.i18n[state.lang].audio;
+  const deckDict = audioDict.deck;
+
+  const root = document.createElement("div");
+  root.className = "audio-slot-root";
+
+  // 1. Oscilloscope module
+  const scopeModule = document.createElement("div");
+  scopeModule.className = "scope-module";
+
+  const scopeScreen = document.createElement("div");
+  scopeScreen.className = "scope-screen";
+  scopeScreen.setAttribute("role", "region");
+  scopeScreen.setAttribute("aria-label", "ASCII audio signal oscilloscope");
+
+  const canvas = document.createElement("pre");
+  canvas.id = "audio-visualizer";
+  canvas.className = `scope-canvas mode-${state.vizMode}`;
+  canvas.setAttribute("aria-hidden", "true");
+
+  const telemetryBar = document.createElement("div");
+  telemetryBar.className = "scope-telemetry-bar tabular-nums";
+
+  const modeReadout = document.createElement("span");
+  modeReadout.id = "scope-mode-readout";
+  modeReadout.textContent = `MODE: ${audioDict.modes[state.vizMode] || "SPECTRUM"}`;
+
+  const sourceReadout = document.createElement("span");
+  sourceReadout.id = "scope-source-readout";
+  sourceReadout.className = "scope-source-readout";
+  sourceReadout.textContent = audioDict.sourceSim;
+
+  const peakReadout = document.createElement("span");
+  peakReadout.id = "scope-peak-readout";
+  peakReadout.textContent = "PEAK: -3.2 dBFS";
+
+  telemetryBar.append(modeReadout, sourceReadout, peakReadout);
+  scopeScreen.append(canvas, telemetryBar);
+
+  // Controls
+  const controls = document.createElement("div");
+  controls.className = "scope-controls";
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", audioDict.controlsAria);
+
+  const modeGroup = document.createElement("div");
+  modeGroup.className = "mode-switch-group";
+  modeGroup.setAttribute("role", "group");
+  modeGroup.setAttribute("aria-label", "Visualizer mode");
+
+  ["wave", "spectrum", "noise"].forEach((mode) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cards-button cards-button--sm";
+    btn.setAttribute("data-viz-mode", mode);
+    const active = state.vizMode === mode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+    btn.textContent = audioDict.modes[mode];
+    btn.addEventListener("click", () => {
+      state.vizMode = mode;
+      if (state.vizRunning) startVisualizer();
+      updateAudioControlsUI();
+      updateScopeColumns(true);
     });
+    modeGroup.appendChild(btn);
+  });
 
-    progressBar.addEventListener("keydown", (event) => {
-      const el = audioEngine.el;
-      if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        el.currentTime = Math.min(el.duration, el.currentTime + 2);
-        updateDeckProgress();
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        el.currentTime = Math.max(0, el.currentTime - 2);
-        updateDeckProgress();
-      } else if (event.key === "Home") {
-        event.preventDefault();
-        el.currentTime = 0;
-        updateDeckProgress();
-      } else if (event.key === "End") {
-        event.preventDefault();
-        el.currentTime = el.duration;
-        updateDeckProgress();
-      }
+  const toggleBtn = document.createElement("button");
+  toggleBtn.type = "button";
+  toggleBtn.id = "viz-toggle";
+  toggleBtn.className = "cards-button cards-button--sm scope-toggle-btn";
+  toggleBtn.setAttribute("aria-pressed", String(!state.vizRunning));
+
+  const toggleIcon = createSvgIcon(
+    state.vizRunning ? "M5.5 3.5v9M10.5 3.5v9" : "M5 3.5 12 8l-7 4.5v-9Z",
+    "icon-svg",
+    "viz-toggle-icon"
+  );
+  const toggleLabel = document.createElement("span");
+  toggleLabel.id = "viz-toggle-label";
+  toggleLabel.textContent = state.vizRunning
+    ? audioDict.stateRunning
+    : audioDict.statePaused;
+
+  toggleBtn.append(toggleIcon, toggleLabel);
+  toggleBtn.addEventListener("click", () => {
+    state.vizRunning = !state.vizRunning;
+    updateAudioControlsUI();
+    if (state.vizRunning) {
+      startVisualizer();
+    } else {
+      stopVisualizer();
+    }
+  });
+
+  controls.append(modeGroup, toggleBtn);
+  scopeModule.append(scopeScreen, controls);
+
+  // 2. Preview deck
+  const deck = document.createElement("div");
+  deck.id = "audio-deck";
+  deck.className = "audio-deck";
+  deck.setAttribute("role", "region");
+  deck.setAttribute("aria-label", deckDict.regionAria);
+
+  const deckTop = document.createElement("div");
+  deckTop.className = "deck-top-row";
+
+  const deckKicker = document.createElement("span");
+  deckKicker.className = "mono-meta deck-kicker";
+  deckKicker.textContent = deckDict.kicker;
+
+  const deckStatus = document.createElement("span");
+  deckStatus.id = "deck-status-text";
+  deckStatus.className = "deck-status tabular-nums";
+  deckStatus.setAttribute("aria-live", "polite");
+  deckStatus.textContent = deckDict[state.deckStatusKey] || deckDict.stateReady;
+
+  deckTop.append(deckKicker, deckStatus);
+
+  const transportRow = document.createElement("div");
+  transportRow.className = "deck-transport-row";
+
+  const deckControls = document.createElement("div");
+  deckControls.id = "deck-controls";
+  deckControls.className = "deck-controls";
+  deckControls.setAttribute("role", "group");
+  deckControls.setAttribute("aria-label", deckDict.controlsAria);
+
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.id = "deck-prev-btn";
+  prevBtn.className = "cards-button cards-button--sm deck-icon-btn";
+  prevBtn.setAttribute("aria-label", deckDict.prevAria);
+  prevBtn.appendChild(createSvgIcon("M3.5 3.5v9M12.5 4 6 8l6.5 4V4Z"));
+  prevBtn.addEventListener("click", () => stepTrack(-1));
+
+  const playBtn = document.createElement("button");
+  playBtn.type = "button";
+  playBtn.id = "deck-play-btn";
+  playBtn.className = "cards-button cards-button--sm deck-icon-btn deck-play-btn";
+  playBtn.setAttribute("aria-label", deckDict.playAria);
+  playBtn.setAttribute("aria-pressed", String(audioEngine.isPlaying));
+  playBtn.appendChild(
+    createSvgIcon("M5 3.5 12.5 8 5 12.5v-9Z", "icon-svg", "deck-play-icon")
+  );
+  playBtn.addEventListener("click", () => toggleDeckPlayback());
+
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.id = "deck-next-btn";
+  nextBtn.className = "cards-button cards-button--sm deck-icon-btn";
+  nextBtn.setAttribute("aria-label", deckDict.nextAria);
+  nextBtn.appendChild(createSvgIcon("M12.5 3.5v9M3.5 4 10 8l-6.5 4V4Z"));
+  nextBtn.addEventListener("click", () => stepTrack(1));
+
+  deckControls.append(prevBtn, playBtn, nextBtn);
+
+  const trackMeta = document.createElement("div");
+  trackMeta.className = "deck-track-meta";
+
+  const trackTitle = document.createElement("span");
+  trackTitle.id = "deck-track-title";
+  trackTitle.className = "deck-track-title";
+
+  const trackTime = document.createElement("span");
+  trackTime.id = "deck-time-readout";
+  trackTime.className = "deck-time tabular-nums";
+  trackTime.textContent = "0:00 / 0:30";
+
+  trackMeta.append(trackTitle, trackTime);
+  transportRow.append(deckControls, trackMeta);
+
+  const progressWrap = document.createElement("div");
+  progressWrap.className = "deck-progress-wrap";
+
+  const progressBar = document.createElement("div");
+  progressBar.id = "deck-progress-bar";
+  progressBar.className = "deck-progress-track";
+  progressBar.setAttribute("role", "slider");
+  progressBar.tabIndex = 0;
+  progressBar.setAttribute("aria-label", deckDict.seekAria);
+  progressBar.setAttribute("aria-valuemin", "0");
+  progressBar.setAttribute("aria-valuemax", "30");
+  progressBar.setAttribute("aria-valuenow", "0");
+  progressBar.setAttribute("aria-valuetext", "0:00 / 0:30");
+
+  const progressRail = document.createElement("div");
+  progressRail.className = "deck-progress-rail";
+  const progressFill = document.createElement("div");
+  progressFill.id = "deck-progress-fill";
+  progressFill.className = "deck-progress-fill";
+  progressRail.appendChild(progressFill);
+  progressBar.appendChild(progressRail);
+
+  progressBar.addEventListener("click", (event) => {
+    const rect = progressBar.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    seekDeckToRatio((event.clientX - rect.left) / rect.width);
+  });
+
+  progressBar.addEventListener("keydown", (event) => {
+    const el = audioEngine.el;
+    if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      el.currentTime = Math.min(el.duration, el.currentTime + 2);
+      updateDeckProgress();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      el.currentTime = Math.max(0, el.currentTime - 2);
+      updateDeckProgress();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      el.currentTime = 0;
+      updateDeckProgress();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      el.currentTime = el.duration;
+      updateDeckProgress();
+    }
+  });
+
+  progressWrap.appendChild(progressBar);
+
+  const trackSelector = document.createElement("div");
+  trackSelector.id = "deck-track-selector";
+  trackSelector.className = "deck-track-selector";
+  trackSelector.setAttribute("role", "group");
+  trackSelector.setAttribute("aria-label", deckDict.trackListAria);
+
+  deck.append(deckTop, transportRow, progressWrap, trackSelector);
+
+  // 3. Producer & streaming links block
+  const producer = document.createElement("div");
+  producer.className = "producer-block";
+
+  const producerHeader = document.createElement("div");
+  producerHeader.className = "producer-header";
+
+  const producerTag = document.createElement("span");
+  producerTag.className = "producer-tag";
+  producerTag.textContent = audioDict.producerTag;
+
+  const artistRow = document.createElement("div");
+  artistRow.className = "artist-row";
+
+  const artistLabel = document.createElement("span");
+  artistLabel.className = "mono-meta";
+  artistLabel.textContent = audioDict.artistLabel;
+
+  const artistName = document.createElement("strong");
+  artistName.className = "artist-name";
+  artistName.textContent = audioDict.artistName;
+
+  artistRow.append(artistLabel, artistName);
+  producerHeader.append(producerTag, artistRow);
+
+  const musicLinksWrap = document.createElement("div");
+  musicLinksWrap.className = "music-links-wrap";
+
+  const listenLabel = document.createElement("span");
+  listenLabel.className = "mono-meta";
+  listenLabel.textContent = audioDict.listenLabel;
+
+  const musicLinksList = document.createElement("ul");
+  musicLinksList.id = "music-links-list";
+  musicLinksList.className = "music-links-list";
+
+  SITE_CONFIG.musicLinks.forEach((item) => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.className = "music-link";
+    a.href = item.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.setAttribute("aria-label", `${item.label} -- Ronet`);
+
+    const span = document.createElement("span");
+    span.textContent = item.label;
+
+    a.append(span, createArrowSvg());
+    li.appendChild(a);
+    musicLinksList.appendChild(li);
+  });
+
+  musicLinksWrap.append(listenLabel, musicLinksList);
+  producer.append(producerHeader, musicLinksWrap);
+
+  root.append(scopeModule, deck, producer);
+  container.appendChild(root);
+
+  // Lifecycle listeners cleaned up automatically on slot unmount/update
+  resizeSpectrum(spectrum.cols);
+
+  const onReducedMotionChange = () => {
+    if (state.vizMode !== "spectrum") return;
+    if (staticSpectrum()) stopVisualizer();
+    renderAudioFrame();
+    if (state.vizRunning) startVisualizer();
+  };
+  REDUCED_MOTION_QUERY.addEventListener("change", onReducedMotionChange);
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stopVisualizer();
+    } else if (state.vizRunning) {
+      startVisualizer();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+
+  let resizeFallbackBound = false;
+  if (typeof window.ResizeObserver === "function") {
+    if (scopeResizeObserver) {
+      scopeResizeObserver.disconnect();
+    }
+    scopeResizeObserver = new window.ResizeObserver(handleScopeResize);
+    scopeResizeObserver.observe(canvas);
+  } else {
+    window.addEventListener("resize", handleScopeResize);
+    resizeFallbackBound = true;
+  }
+
+  let disposed = false;
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (!disposed) updateScopeColumns(false);
     });
   }
 
-  updateDeckUI();
-  updateDeckProgress();
-  hydrateTrackMetadata();
+  const initFrameId = window.requestAnimationFrame(() => {
+    if (disposed) return;
+    updateAudioControlsUI();
+    updateDeckUI();
+    updateDeckProgress();
+    updateScopeColumns(true);
+    if (state.vizRunning) {
+      startVisualizer();
+    }
+  });
+
+  return () => {
+    disposed = true;
+    window.cancelAnimationFrame(initFrameId);
+    stopVisualizer();
+    REDUCED_MOTION_QUERY.removeEventListener("change", onReducedMotionChange);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (scopeResizeObserver) {
+      scopeResizeObserver.disconnect();
+      scopeResizeObserver = null;
+    }
+    if (resizeFallbackBound) {
+      window.removeEventListener("resize", handleScopeResize);
+    }
+  };
+}
+
+function renderAudioCard(lang) {
+  const host = document.getElementById("slot-card-audio");
+  if (!host) return;
+
+  const spec = buildAudioSpec();
+  const opts = {
+    locale: lang,
+    fallbackLocale: "en",
+    slots: {
+      "signal-audio:audio-status": mountAudioStatusSlot,
+      "signal-audio:audio-oscilloscope": mountAudioOscilloscopeSlot,
+    },
+  };
+
+  if (cardHandles.audio) {
+    cardHandles.audio.update(spec, opts);
+  } else {
+    cardHandles.audio = mountCard(host, spec, opts);
+  }
 }
 
 /* ============================================================================
-   INTERACTIVE CONSOLE
+   SECTION 03: STUFF I'VE BEEN BUILDING (@cards/vanilla mountCard grid)
    ============================================================================ */
 
+function buildProjectSpec(project) {
+  const enProjects = SITE_CONFIG.i18n.en.projects;
+  const esProjects = SITE_CONFIG.i18n.es.projects;
+
+  const header = {
+    kicker: `[${project.index}]`,
+    title: project.name,
+    subtitle: project.repoLabel,
+  };
+
+  if (project.badge) {
+    header.badge = {
+      label: project.badge,
+      variant: project.featured ? "accent" : "neutral",
+    };
+  }
+
+  const actions = [];
+  if (project.liveUrl) {
+    actions.push({
+      id: "live",
+      label: { en: enProjects.viewLive, es: esProjects.viewLive },
+      variant: "primary",
+      href: project.liveUrl,
+    });
+  }
+  actions.push({
+    id: "source",
+    label: { en: enProjects.viewRepo, es: esProjects.viewRepo },
+    variant: "default",
+    href: project.url,
+  });
+
+  const spec = {
+    id: `project-${project.id}`,
+    type: "telemetry",
+    tone: project.featured ? "elevated" : "neutral",
+    header,
+    slots: {
+      "body-inject": `project-body-${project.id}`,
+    },
+    footer: {
+      actions,
+    },
+  };
+
+  if (project.highlights) {
+    spec.metaStrip = project.highlights.en.map((enItem, idx) => ({
+      label: "::",
+      value: { en: enItem, es: project.highlights.es[idx] || enItem },
+      accent: idx === 0,
+    }));
+  }
+
+  return spec;
+}
+
+function renderProjects(lang) {
+  const grid = document.getElementById("projects-grid");
+  if (!grid) return;
+
+  cardHandles.projects.forEach((handle) => handle.destroy());
+  cardHandles.projects = [];
+  grid.replaceChildren();
+
+  SITE_CONFIG.projects.forEach((project, idx) => {
+    const slotWrap = document.createElement("div");
+    let layoutClass = "project-slot--half";
+    if (project.featured) {
+      layoutClass = "project-slot--featured";
+    } else if (idx === 1) {
+      layoutClass = "project-slot--sidekick";
+    }
+    slotWrap.className = `project-slot ${layoutClass}`;
+    grid.appendChild(slotWrap);
+
+    const spec = buildProjectSpec(project);
+    const bodySlotKey = `${spec.id}:project-body-${project.id}`;
+
+    const handle = mountCard(slotWrap, spec, {
+      locale: lang,
+      fallbackLocale: "en",
+      slots: {
+        [bodySlotKey]: (container) => {
+          const wrap = document.createElement("div");
+          wrap.className = "project-body-slot";
+
+          const summary = document.createElement("p");
+          summary.className = "project-summary";
+          summary.textContent = project.summary[lang];
+
+          const stackList = document.createElement("ul");
+          stackList.className = "cards-chip-list project-stack-list";
+          project.stack.forEach((tech) => {
+            const li = document.createElement("li");
+            li.className = "cards-chip";
+            li.textContent = tech;
+            stackList.appendChild(li);
+          });
+
+          wrap.append(summary, stackList);
+          container.appendChild(wrap);
+        },
+      },
+    });
+
+    cardHandles.projects.push(handle);
+  });
+}
+
+/* ============================================================================
+   SECTION 04: SERVICE // LOG (@cards/vanilla mountCard)
+   ============================================================================ */
+
+function buildServiceLogSpec() {
+  const enLog = SITE_CONFIG.i18n.en.serviceLog;
+  const esLog = SITE_CONFIG.i18n.es.serviceLog;
+
+  return {
+    id: "service-log",
+    type: "telemetry",
+    header: {
+      kicker: {
+        en: `${enLog.index} // ${enLog.kicker}`,
+        es: `${esLog.index} // ${esLog.kicker}`,
+      },
+      title: { en: enLog.title, es: esLog.title },
+      subtitle: { en: enLog.subtitle, es: esLog.subtitle },
+      badge: {
+        label: { en: enLog.rangeBadge, es: esLog.rangeBadge },
+        variant: "neutral",
+      },
+    },
+    slots: {
+      "body-inject": "service-log-timeline",
+    },
+  };
+}
+
+function mountServiceLogSlot(container) {
+  const lang = state.lang;
+  const logDict = SITE_CONFIG.i18n[lang].serviceLog;
+
+  const list = document.createElement("ol");
+  list.id = "service-log-list";
+  list.className = "service-log-list";
+  if (logDict?.listAria) {
+    list.setAttribute("aria-label", logDict.listAria);
+  }
+
+  SITE_CONFIG.serviceLog.forEach((entry) => {
+    const row = document.createElement("li");
+    row.className = entry.current ? "service-log-row is-current" : "service-log-row";
+
+    const periodCol = document.createElement("div");
+    periodCol.className = "service-log-period-col tabular-nums";
+
+    const indicator = document.createElement("span");
+    indicator.className = "service-log-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+
+    const periodText = document.createElement("span");
+    periodText.className = "service-log-period";
+    periodText.textContent = entry.period;
+    if (entry.current && logDict?.currentAria) {
+      periodText.setAttribute("aria-label", `${entry.period} (${logDict.currentAria})`);
+    }
+
+    periodCol.append(indicator, periodText);
+
+    const body = document.createElement("div");
+    body.className = "service-log-body";
+
+    const meta = document.createElement("div");
+    meta.className = "service-log-meta";
+
+    const company = document.createElement("span");
+    company.className = "service-log-company";
+    company.textContent = entry.company;
+
+    const sep = document.createElement("span");
+    sep.className = "service-log-sep";
+    sep.setAttribute("aria-hidden", "true");
+    sep.textContent = "//";
+
+    const role = document.createElement("span");
+    role.className = "service-log-role";
+    role.textContent = entry.role;
+
+    meta.append(company, sep, role);
+
+    const desc = document.createElement("p");
+    desc.className = "service-log-desc";
+    desc.textContent = entry.summary[lang];
+
+    body.append(meta, desc);
+    row.append(periodCol, body);
+    list.appendChild(row);
+  });
+
+  container.appendChild(list);
+}
+
+function renderServiceLogCard(lang) {
+  const host = document.getElementById("slot-card-service-log");
+  if (!host) return;
+
+  const spec = buildServiceLogSpec();
+  const opts = {
+    locale: lang,
+    fallbackLocale: "en",
+    slots: {
+      "service-log:service-log-timeline": mountServiceLogSlot,
+    },
+  };
+
+  if (cardHandles.serviceLog) {
+    cardHandles.serviceLog.update(spec, opts);
+  } else {
+    cardHandles.serviceLog = mountCard(host, spec, opts);
+  }
+}
+
+/* ============================================================================
+   CARD 05: INTERACTIVE CONSOLE (C.A.R.D.S. named body-inject slot)
+   ============================================================================ */
+
+function renderTerminalEntries(outputEl) {
+  if (!outputEl) return;
+  outputEl.replaceChildren();
+
+  state.consoleEntries.forEach((entry) => {
+    if (entry.kind === "cmd") {
+      const line = document.createElement("div");
+      line.className = "term-line term-line-cmd";
+
+      const promptSpan = document.createElement("span");
+      promptSpan.className = "term-prompt-echo";
+      promptSpan.textContent = entry.prompt;
+
+      const cmdSpan = document.createElement("span");
+      cmdSpan.textContent = entry.text;
+
+      line.append(promptSpan, cmdSpan);
+      outputEl.appendChild(line);
+      return;
+    }
+
+    const line = document.createElement("div");
+    line.className = entry.variant ? `term-line term-line-${entry.variant}` : "term-line";
+    line.textContent = entry.text;
+    outputEl.appendChild(line);
+  });
+
+  outputEl.scrollTop = outputEl.scrollHeight;
+}
+
 function appendTerminalLine(text, variant = "") {
+  state.consoleEntries.push({ kind: "line", text, variant });
   const output = document.getElementById("terminal-output");
   if (!output) return;
 
@@ -2051,6 +2486,8 @@ function appendTerminalLine(text, variant = "") {
 }
 
 function appendCommandEcho(cmdText) {
+  const prompt = SITE_CONFIG.i18n[state.lang].console.prompt;
+  state.consoleEntries.push({ kind: "cmd", prompt, text: cmdText });
   const output = document.getElementById("terminal-output");
   if (!output) return;
 
@@ -2059,7 +2496,7 @@ function appendCommandEcho(cmdText) {
 
   const promptSpan = document.createElement("span");
   promptSpan.className = "term-prompt-echo";
-  promptSpan.textContent = SITE_CONFIG.i18n[state.lang].console.prompt;
+  promptSpan.textContent = prompt;
 
   const cmdSpan = document.createElement("span");
   cmdSpan.textContent = cmdText;
@@ -2069,15 +2506,22 @@ function appendCommandEcho(cmdText) {
   output.scrollTop = output.scrollHeight;
 }
 
-function printBootBanner() {
-  const output = document.getElementById("terminal-output");
-  if (!output) return;
-
-  output.replaceChildren();
+function resetBootBanner(targetOutput = null) {
+  state.consoleEntries = [];
+  state.consoleDirty = false;
   const bootLines = SITE_CONFIG.i18n[state.lang].console.bootLines;
   bootLines.forEach((line, idx) => {
-    appendTerminalLine(line, idx === 0 ? "accent" : "system");
+    state.consoleEntries.push({
+      kind: "line",
+      text: line,
+      variant: idx === 0 ? "accent" : "system",
+    });
   });
+
+  const output = targetOutput || document.getElementById("terminal-output");
+  if (output) {
+    renderTerminalEntries(output);
+  }
 }
 
 function executeCommand(rawInput) {
@@ -2093,10 +2537,11 @@ function executeCommand(rawInput) {
   state.cmdHistoryIdx = state.cmdHistory.length;
 
   if (cmd === "clear") {
-    printBootBanner();
+    resetBootBanner();
     return;
   }
 
+  state.consoleDirty = true;
   appendCommandEcho(trimmed);
 
   const resolvedCmd = COMMAND_ALIASES[cmd] || cmd;
@@ -2118,62 +2563,350 @@ function executeCommand(rawInput) {
   }
 }
 
-function renderQuickCommands() {
-  const container = document.getElementById("quick-commands");
-  if (!container) return;
+function buildConsoleSpec() {
+  const enConsole = SITE_CONFIG.i18n.en.console;
+  const esConsole = SITE_CONFIG.i18n.es.console;
 
-  container.replaceChildren();
+  return {
+    id: "interactive-console",
+    type: "telemetry",
+    tone: "elevated",
+    header: {
+      kicker: {
+        en: `${enConsole.index} // ${enConsole.kicker}`,
+        es: `${esConsole.index} // ${esConsole.kicker}`,
+      },
+      title: { en: enConsole.title, es: esConsole.title },
+    },
+    slots: {
+      "body-inject": "terminal-console",
+    },
+  };
+}
+
+function mountConsoleSlot(container) {
+  const consoleDict = SITE_CONFIG.i18n[state.lang].console;
+
+  const root = document.createElement("div");
+  root.className = "console-slot-root";
+
+  const frame = document.createElement("div");
+  frame.className = "terminal-frame";
+
+  const output = document.createElement("div");
+  output.id = "terminal-output";
+  output.className = "terminal-output";
+  output.setAttribute("role", "log");
+  output.setAttribute("aria-live", "polite");
+  output.setAttribute("aria-relevant", "additions");
+  output.tabIndex = 0;
+
+  const form = document.createElement("form");
+  form.id = "terminal-form";
+  form.className = "terminal-input-row";
+  form.setAttribute("autocomplete", "off");
+
+  const promptLabel = document.createElement("label");
+  promptLabel.htmlFor = "terminal-input";
+  promptLabel.className = "terminal-prompt";
+  promptLabel.textContent = consoleDict.prompt;
+
+  const input = document.createElement("input");
+  input.id = "terminal-input";
+  input.className = "terminal-input";
+  input.type = "text";
+  input.name = "command";
+  input.spellcheck = false;
+  input.setAttribute("autocapitalize", "off");
+  input.setAttribute("autocomplete", "off");
+  input.setAttribute("autocorrect", "off");
+  input.placeholder = consoleDict.placeholder;
+  input.setAttribute("aria-label", consoleDict.inputAria);
+
+  const runBtn = document.createElement("button");
+  runBtn.type = "submit";
+  runBtn.className = "cards-button cards-button--sm terminal-run-btn";
+  runBtn.textContent = consoleDict.runButton;
+
+  form.append(promptLabel, input, runBtn);
+  frame.append(output, form);
+
+  const quickWrap = document.createElement("div");
+  quickWrap.className = "quick-commands-wrap";
+
+  const quickLabel = document.createElement("span");
+  quickLabel.className = "mono-meta";
+  quickLabel.textContent = consoleDict.quickLabel;
+
+  const quickGrid = document.createElement("div");
+  quickGrid.id = "quick-commands";
+  quickGrid.className = "quick-commands";
+  quickGrid.setAttribute("role", "group");
+  quickGrid.setAttribute("aria-label", "Quick terminal commands");
+
   QUICK_COMMAND_ORDER.forEach((cmd) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "quick-cmd-btn";
+    btn.className = "cards-button cards-button--sm quick-cmd-btn";
     btn.textContent = cmd;
     btn.addEventListener("click", () => {
       executeCommand(cmd);
     });
-    container.appendChild(btn);
+    quickGrid.appendChild(btn);
   });
+
+  quickWrap.append(quickLabel, quickGrid);
+  root.append(frame, quickWrap);
+  container.appendChild(root);
+
+  if (!state.consoleDirty || state.consoleEntries.length === 0) {
+    resetBootBanner(output);
+  } else {
+    renderTerminalEntries(output);
+  }
+
+  const onSubmit = (event) => {
+    event.preventDefault();
+    const value = input.value;
+    input.value = "";
+    executeCommand(value);
+  };
+
+  const onKeyDown = (event) => {
+    if (event.key === "ArrowUp") {
+      if (state.cmdHistory.length === 0) return;
+      event.preventDefault();
+      state.cmdHistoryIdx = Math.max(0, state.cmdHistoryIdx - 1);
+      input.value = state.cmdHistory[state.cmdHistoryIdx] || "";
+    } else if (event.key === "ArrowDown") {
+      if (state.cmdHistory.length === 0) return;
+      event.preventDefault();
+      state.cmdHistoryIdx = Math.min(
+        state.cmdHistory.length,
+        state.cmdHistoryIdx + 1
+      );
+      input.value = state.cmdHistory[state.cmdHistoryIdx] || "";
+    } else if (event.key === "Tab") {
+      const partial = input.value.trim().toLowerCase();
+      if (!partial) return;
+      const match = QUICK_COMMAND_ORDER.find((c) => c.startsWith(partial));
+      if (match) {
+        event.preventDefault();
+        input.value = match;
+      }
+    }
+  };
+
+  form.addEventListener("submit", onSubmit);
+  input.addEventListener("keydown", onKeyDown);
+
+  return () => {
+    form.removeEventListener("submit", onSubmit);
+    input.removeEventListener("keydown", onKeyDown);
+  };
 }
 
-function initConsole() {
-  const form = document.getElementById("terminal-form");
-  const input = document.getElementById("terminal-input");
+function renderConsoleCard(lang) {
+  const host = document.getElementById("slot-card-console");
+  if (!host) return;
 
-  printBootBanner();
-  renderQuickCommands();
+  const spec = buildConsoleSpec();
+  const opts = {
+    locale: lang,
+    fallbackLocale: "en",
+    slots: {
+      "interactive-console:terminal-console": mountConsoleSlot,
+    },
+  };
 
-  if (form && input) {
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const value = input.value;
-      input.value = "";
-      executeCommand(value);
+  if (cardHandles.console) {
+    cardHandles.console.update(spec, opts);
+  } else {
+    cardHandles.console = mountCard(host, spec, opts);
+  }
+}
+
+/* ============================================================================
+   CARD 06: TOOLBOX (@cards/vanilla mountCard)
+   ============================================================================ */
+
+function buildToolboxSpec() {
+  const enToolbox = SITE_CONFIG.i18n.en.toolbox;
+  const esToolbox = SITE_CONFIG.i18n.es.toolbox;
+
+  return {
+    id: "toolbox-inventory",
+    type: "telemetry",
+    header: {
+      kicker: {
+        en: `${enToolbox.index} // ${enToolbox.kicker}`,
+        es: `${esToolbox.index} // ${esToolbox.kicker}`,
+      },
+      title: { en: enToolbox.title, es: esToolbox.title },
+      subtitle: { en: enToolbox.subtitle, es: esToolbox.subtitle },
+    },
+    slots: {
+      "body-inject": "toolbox-groups",
+    },
+  };
+}
+
+function mountToolboxSlot(container) {
+  const lang = state.lang;
+  const groupsWrap = document.createElement("div");
+  groupsWrap.id = "toolbox-groups";
+  groupsWrap.className = "toolbox-groups";
+
+  SITE_CONFIG.toolbox.forEach((group) => {
+    const section = document.createElement("div");
+    section.className = "toolbox-group";
+
+    const heading = document.createElement("h3");
+    heading.className = "toolbox-group-title";
+    heading.textContent = group.title[lang];
+
+    const list = document.createElement("ul");
+    list.className = "cards-chip-list";
+
+    group.items.forEach((item) => {
+      const li = document.createElement("li");
+      li.className = "cards-chip toolbox-chip";
+      li.textContent = item.name;
+      list.appendChild(li);
     });
 
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowUp") {
-        if (state.cmdHistory.length === 0) return;
-        event.preventDefault();
-        state.cmdHistoryIdx = Math.max(0, state.cmdHistoryIdx - 1);
-        input.value = state.cmdHistory[state.cmdHistoryIdx] || "";
-      } else if (event.key === "ArrowDown") {
-        if (state.cmdHistory.length === 0) return;
-        event.preventDefault();
-        state.cmdHistoryIdx = Math.min(
-          state.cmdHistory.length,
-          state.cmdHistoryIdx + 1
-        );
-        input.value = state.cmdHistory[state.cmdHistoryIdx] || "";
-      } else if (event.key === "Tab") {
-        const partial = input.value.trim().toLowerCase();
-        if (!partial) return;
-        const match = QUICK_COMMAND_ORDER.find((c) => c.startsWith(partial));
-        if (match) {
-          event.preventDefault();
-          input.value = match;
-        }
-      }
+    section.append(heading, list);
+    groupsWrap.appendChild(section);
+  });
+
+  container.appendChild(groupsWrap);
+}
+
+function renderToolboxCard(lang) {
+  const host = document.getElementById("slot-card-toolbox");
+  if (!host) return;
+
+  const spec = buildToolboxSpec();
+  const opts = {
+    locale: lang,
+    fallbackLocale: "en",
+    slots: {
+      "toolbox-inventory:toolbox-groups": mountToolboxSlot,
+    },
+  };
+
+  if (cardHandles.toolbox) {
+    cardHandles.toolbox.update(spec, opts);
+  } else {
+    cardHandles.toolbox = mountCard(host, spec, opts);
+  }
+}
+
+/* ============================================================================
+   CARD 07: SIGNAL // DIRECTORY (@cards/vanilla mountCard)
+   ============================================================================ */
+
+function buildDirectorySpec() {
+  const enDir = SITE_CONFIG.i18n.en.directory;
+  const esDir = SITE_CONFIG.i18n.es.directory;
+
+  return {
+    id: "signal-directory",
+    type: "telemetry",
+    header: {
+      kicker: {
+        en: `${enDir.index} // ${enDir.kicker}`,
+        es: `${esDir.index} // ${esDir.kicker}`,
+      },
+      title: { en: enDir.title, es: esDir.title },
+      subtitle: { en: enDir.subtitle, es: esDir.subtitle },
+      badge: {
+        label: localizedPair((d) => d.directory.count),
+        variant: "neutral",
+      },
+    },
+    slots: {
+      "body-inject": "directory-channels",
+    },
+  };
+}
+
+function mountDirectorySlot(container) {
+  const lang = state.lang;
+  const grid = document.createElement("div");
+  grid.id = "directory-grid";
+  grid.className = "directory-grid";
+
+  SITE_CONFIG.directoryGroups.forEach((group) => {
+    const column = document.createElement("div");
+    column.className = "directory-group";
+
+    const header = document.createElement("div");
+    header.className = "directory-group-header";
+
+    const title = document.createElement("h3");
+    title.className = "directory-group-title";
+    title.textContent = group.title[lang];
+
+    const count = document.createElement("span");
+    count.className = "directory-group-count";
+    count.textContent = `[${String(group.items.length).padStart(2, "0")}]`;
+
+    header.append(title, count);
+
+    const list = document.createElement("ul");
+    list.className = "directory-list";
+
+    group.items.forEach((item) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.className = "directory-row";
+      a.href = item.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.setAttribute("aria-label", `${item.name} (${item.handle})`);
+
+      const platform = document.createElement("span");
+      platform.className = "directory-platform";
+      platform.textContent = item.name;
+
+      const right = document.createElement("span");
+      right.className = "directory-row-right";
+
+      const handle = document.createElement("span");
+      handle.className = "directory-handle";
+      handle.textContent = item.handle;
+
+      right.append(handle, createArrowSvg("icon-svg directory-arrow"));
+      a.append(platform, right);
+      li.appendChild(a);
+      list.appendChild(li);
     });
+
+    column.append(header, list);
+    grid.appendChild(column);
+  });
+
+  container.appendChild(grid);
+}
+
+function renderDirectoryCard(lang) {
+  const host = document.getElementById("slot-card-directory");
+  if (!host) return;
+
+  const spec = buildDirectorySpec();
+  const opts = {
+    locale: lang,
+    fallbackLocale: "en",
+    slots: {
+      "signal-directory:directory-channels": mountDirectorySlot,
+    },
+  };
+
+  if (cardHandles.directory) {
+    cardHandles.directory.update(spec, opts);
+  } else {
+    cardHandles.directory = mountCard(host, spec, opts);
   }
 }
 
@@ -2187,20 +2920,20 @@ function applyLanguage(lang) {
   renderStaticI18n(lang);
   renderHeroMeta(lang);
   renderTicker(lang);
-  renderAbout(lang);
+  renderAboutCard(lang);
+  renderAudioCard(lang);
   renderProjects(lang);
-  renderServiceLog(lang);
-  renderToolbox(lang);
-  renderDirectory(lang);
+  renderServiceLogCard(lang);
+  renderConsoleCard(lang);
+  renderToolboxCard(lang);
+  renderDirectoryCard(lang);
   renderNowPlaying();
-  updateAudioControlsUI();
-  updateDeckUI();
 }
 
 function logDevToolsGreeting() {
   if (typeof console === "undefined" || typeof console.info !== "function") return;
   console.info(
-    "%cMYTHIC SIGNAL 02 // im.ronet.site%c\nZero frameworks. Tuned for low latency and clear signal.\nInspecting under the hood? Hidden shell commands await (hint: 'cat', 'blacklist', 'motherlode').",
+    "%cMYTHIC SIGNAL 02 // im.ronet.site%c\nPowered by C.A.R.D.S. v1.2.2 & native ES modules. Tuned for low latency and clear signal.\nInspecting under the hood? Hidden shell commands await (hint: 'cat', 'blacklist', 'motherlode').",
     "color: #FF5A3A; background: #0D0D0D; border: 1px solid #262626; padding: 3px 8px; font-weight: 600; font-family: monospace;",
     "color: #8E8C84; font-family: monospace;"
   );
@@ -2213,26 +2946,19 @@ function initLanguageToggle() {
   toggleBtn.addEventListener("click", () => {
     const nextLang = state.lang === "en" ? "es" : "en";
     applyLanguage(nextLang);
-    // Keep terminal tidy and localized on language switch if only boot lines exist
-    const output = document.getElementById("terminal-output");
-    if (output && output.children.length <= 2) {
-      printBootBanner();
-    }
   });
 }
 
 function init() {
   logDevToolsGreeting();
+  initThemePreferences();
   renderFooterLinks();
-  renderMusicLinks();
   applyLanguage(state.lang);
   initLanguageToggle();
   initBogotaClock();
   initNowPlaying();
   initHeroAscii();
-  initAudioVisualizer();
-  initAudioDeck();
-  initConsole();
+  hydrateTrackMetadata();
 }
 
 if (document.readyState === "loading") {
